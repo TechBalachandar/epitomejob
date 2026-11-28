@@ -70,11 +70,15 @@ import {
   Sparkles,
 } from "lucide-react";
 
-function greetingFor(now: Date): string {
+function greetingFor(now: Date, name?: string | null): string {
   const hour = now.getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
+  // The name comes from the DB (identity.users.full_name) via the profile
+  // the page already fetches — never hardcoded. When it is not loaded yet
+  // (or is blank), the greeting stands on its own with no name.
+  const suffix = name?.trim() ? ` ${name.trim()}` : "";
+  if (hour < 12) return `Good morning${suffix}`;
+  if (hour < 18) return `Good afternoon${suffix}`;
+  return `Good evening${suffix}`;
 }
 
 /** W6 per-resume strip: each resume's label + its top match score. */
@@ -243,7 +247,7 @@ function HomePageContent() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">{greetingFor(new Date())}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">{greetingFor(new Date(), profile?.fullName)}</h1>
         <p className="mt-1 text-base text-slate-600">
           Here is where your job search stands today.
         </p>

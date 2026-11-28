@@ -1,6 +1,8 @@
 package com.epitomejob.profile.service
 
 import com.epitomejob.common.constants.AppConstants
+import com.epitomejob.identity.model.User
+import com.epitomejob.identity.repository.UserRepository
 import com.epitomejob.profile.dto.ProfileUpdateRequest
 import com.epitomejob.profile.model.Profile
 import com.epitomejob.profile.repository.ProfileRepository
@@ -8,6 +10,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.ArgumentCaptor
@@ -34,6 +37,17 @@ class ProfileServiceTest {
   @Mock
   private lateinit var profiles: ProfileRepository
 
+  @Mock
+  private lateinit var users: UserRepository
+
+  @BeforeEach
+  fun stubUser() {
+    // Lenient: validation-failure tests throw before the response is
+    // built, so they never touch the user lookup.
+    Mockito.lenient().`when`(users.findById(USER_ID))
+      .thenReturn(Optional.of(User("test@example.com", null, "Test User")))
+  }
+
   @AfterEach
   fun clearContext() {
     SecurityContextHolder.clearContext()
@@ -45,7 +59,7 @@ class ProfileServiceTest {
   }
 
   private fun service(): ProfileService {
-    return ProfileService(profiles)
+    return ProfileService(profiles, users)
   }
 
   @Test

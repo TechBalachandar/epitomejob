@@ -50,6 +50,7 @@ const mockState = vi.hoisted(() => {
   const prof: Profile = {
     id: "p1",
     userId: "u1",
+    fullName: "Balachandar Jeldi",
     headline: "Senior Java Engineer",
     summary: "",
     location: "Reston, VA",

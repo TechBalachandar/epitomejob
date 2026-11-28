@@ -46,6 +46,7 @@ function wrapper({ children }: { children: ReactNode }) {
 const PROFILE: Profile = {
   id: "profile-1",
   userId: "user-1",
+  fullName: "Balachandar Jeldi",
   headline: "Principal Mobile Architect",
   summary: "Banking apps at scale.",
   location: "Reston, VA",

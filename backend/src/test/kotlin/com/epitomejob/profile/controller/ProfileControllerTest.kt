@@ -56,7 +56,7 @@ class ProfileControllerTest {
 
   private fun response(): ProfileResponse {
     return ProfileResponse(
-      UUID.randomUUID(), USER_ID, "Java Developer", null,
+      UUID.randomUUID(), USER_ID, "Test User", "Java Developer", null,
       "Reston, VA", "REMOTE", null, null, "USD", "PRIVATE",
       listOf("Java", "Spring Boot"), LocalDate.of(2026, 10, 15), 60,
       Instant.now(), Instant.now(), null, null

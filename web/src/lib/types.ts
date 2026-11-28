@@ -21,6 +21,8 @@ export type WorkAuthorization =
 export interface Profile {
   id: string;
   userId: string;
+  /** The account holder's full name, from identity.users (the login account). */
+  fullName: string;
   headline: string;
   summary: string;
   location: string;

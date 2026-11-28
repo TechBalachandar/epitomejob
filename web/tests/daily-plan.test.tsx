@@ -42,6 +42,7 @@ function profile(overrides: Partial<Profile> = {}): Profile {
   return {
     id: "p1",
     userId: "u1",
+    fullName: "Balachandar Jeldi",
     headline: "Senior Java Engineer",
     summary: "",
     location: "Reston, VA",

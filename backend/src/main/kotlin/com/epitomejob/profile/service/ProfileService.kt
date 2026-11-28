@@ -2,6 +2,7 @@ package com.epitomejob.profile.service
 
 import com.epitomejob.common.constants.AppConstants
 import com.epitomejob.common.util.SecurityUtil
+import com.epitomejob.identity.repository.UserRepository
 import com.epitomejob.profile.dto.ProfileResponse
 import com.epitomejob.profile.dto.ProfileUpdateRequest
 import com.epitomejob.profile.model.Profile
@@ -12,7 +13,21 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
 
 @Service
-class ProfileService(private val profiles: ProfileRepository) {
+class ProfileService(
+  private val profiles: ProfileRepository,
+  private val users: UserRepository
+) {
+
+  /**
+   * The account holder's full name, from identity.users. The job-seeker
+   * profile has no name field; the greeting (and anything that addresses
+   * the user) reads it from the profile response instead. Falls back to
+   * "" when the account row is missing (cannot happen for an authenticated
+   * user, but never fail the profile read over it).
+   */
+  private fun fullNameFor(userId: java.util.UUID): String {
+    return users.findById(userId).map { it.fullName }.orElse("")
+  }
 
   @Transactional
   fun upsertMe(incoming: ProfileUpdateRequest): ProfileResponse {
@@ -63,14 +78,15 @@ class ProfileService(private val profiles: ProfileRepository) {
     if (incoming.workAuthorization != null) profile.workAuthorization = incoming.workAuthorization
     profile.completeness = profile.computeCompleteness()
     profile.touch()
-    return ProfileResponse.from(profiles.save(profile))
+    return ProfileResponse.from(profiles.save(profile), fullNameFor(userId))
   }
 
   @Transactional(readOnly = true)
   fun getMe(): ProfileResponse {
     val userId = SecurityUtil.currentUserId()
     return ProfileResponse.from(
-      profiles.findByUserId(userId).orElseGet { Profile(userId) }
+      profiles.findByUserId(userId).orElseGet { Profile(userId) },
+      fullNameFor(userId)
     )
   }
 }
