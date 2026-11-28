@@ -102,11 +102,21 @@ class FakeStore:
         self.indexed.append(f"{owner_type}:{owner_id}")
         return len(chunks)
 
-    def query_hybrid(self, query_text: str, query_embedding: list[float], top_k: int = 5) -> list[RagChunk]:
-        return [
+    def query_hybrid(
+        self,
+        query_text: str,
+        query_embedding: list[float],
+        top_k: int = 5,
+        resume_ids: frozenset[str] | None = None,
+    ) -> list[RagChunk]:
+        # Mirrors the real store's tenant isolation: jobs are public, a
+        # resume chunk is returned only when its id is in resume_ids.
+        allowed = resume_ids if resume_ids else frozenset()
+        chunks = [
             RagChunk(doc_id=f"job:{JOB_ID}", text="Senior AI Engineer at Acme Health", score=0.0323, source="job"),
             RagChunk(doc_id=f"resume:{RESUME_ID}", text="Java developer with Spring Boot", score=0.0161, source="resume"),
-        ][:top_k]
+        ]
+        return [c for c in chunks if c.source == "job" or c.doc_id.split(":", 1)[1] in allowed][:top_k]
 
 
 class FakeCursor:

@@ -111,18 +111,32 @@ async def match_score(ctx: ToolContext, job_id: str) -> dict[str, object]:
 
 
 async def ask_docs(ctx: ToolContext, query: str, top_k: int = 5) -> dict[str, object]:
-    """RAG query (§5). Returns {chunks: [{docId, text, score, source}]}."""
+    """RAG query (§5). Returns {chunks: [{docId, text, score, source}]}.
+
+    Tenant isolation (P0): only the caller's own resumes + public jobs.
+    The resume ids come from the Java backend (the caller's own list).
+    If that list cannot be fetched for any reason, fail closed to job-only
+    results rather than risk leaking another user's resume.
+    """
     if not query or not query.strip():
         raise ToolError("query is required")
     if top_k < 1 or top_k > 10:
         raise ToolError(f"topK must be between 1 and 10, got {top_k}")
     if ctx.store is None:
         return {"chunks": []}
+    try:
+        resumes = await ctx.java.list_resumes()
+        resume_ids = frozenset(str(r.get("id")) for r in resumes if r.get("id"))
+    except Exception:  # noqa: BLE001 — fail closed to job-only on any fetch failure
+        logger.warning("ask_docs: could not list resumes — returning job-only chunks")
+        resume_ids = frozenset()
     embeddings = await ctx.llm.embed([query])
     if embeddings is None:
         logger.warning("ask_docs: Ollama embeddings down — returning no chunks")
         return {"chunks": []}
-    chunks: list[RagChunk] = ctx.store.query_hybrid(query, embeddings[0], top_k=top_k)
+    chunks: list[RagChunk] = ctx.store.query_hybrid(
+        query, embeddings[0], top_k=top_k, resume_ids=resume_ids
+    )
     return {
         "chunks": [
             {"docId": c.doc_id, "text": c.text, "score": c.score, "source": c.source}

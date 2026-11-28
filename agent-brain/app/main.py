@@ -352,17 +352,29 @@ async def rag_query(
     req: RagQueryRequest, authorization: str | None = Header(default=None)
 ) -> dict[str, object]:
     token, user_id = await _authenticate(authorization)
-    _ = (token, user_id)
+    _ = user_id
     top_k = max(1, min(req.topK, 10))
     if not req.query or not req.query.strip():
         raise HTTPException(status_code=400, detail="query must not be empty")
+    # Tenant isolation (P0): only the caller's own resumes + public jobs.
+    # The resume ids come from the Java backend (the caller's own list).
+    # If Java is unreachable we cannot verify ownership, so fail closed
+    # to job-only results rather than risk leaking another user's resume.
+    try:
+        java = JavaClient(settings.java_base_url, token)
+        resumes = await java.list_resumes()
+        resume_ids = frozenset(str(r.get("id")) for r in resumes if r.get("id"))
+    except JavaUnavailableError:
+        resume_ids = frozenset()
     llm = get_llm()
     embeddings = await llm.embed([req.query])
     if embeddings is None:
         # Ollama down: zero hits, never an error for this endpoint.
         return {"chunks": []}
     try:
-        chunks: list[RagChunk] = get_store().query_hybrid(req.query, embeddings[0], top_k=top_k)
+        chunks: list[RagChunk] = get_store().query_hybrid(
+            req.query, embeddings[0], top_k=top_k, resume_ids=resume_ids
+        )
     except Exception as exc:  # noqa: BLE001
         logger.exception("rag query failed")
         return JSONResponse(

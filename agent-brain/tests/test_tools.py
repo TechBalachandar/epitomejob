@@ -81,6 +81,23 @@ async def test_ask_docs_returns_chunks_when_up() -> None:
     assert result["chunks"][0]["source"] in ("job", "resume")
 
 
+async def test_ask_docs_excludes_other_users_resumes() -> None:
+    """P0 tenant isolation: when the caller's resume list does not include
+    a resume, that resume's chunks must not come back — only public job
+    chunks. The FakeJava below owns no resumes, so the resume chunk is
+    filtered out even though the store holds it."""
+
+    class NoResumesJava(FakeJava):
+        async def list_resumes(self) -> list[dict[str, object]]:
+            return []
+
+    result = await ask_docs(
+        _ctx(java=NoResumesJava(), llm=FakeOllama(down=False)), "python jobs", top_k=5
+    )
+    assert [c["source"] for c in result["chunks"]] == ["job"]
+    assert all("resume:" not in c["docId"] for c in result["chunks"])
+
+
 async def test_update_profile_proposes_approval_never_writes() -> None:
     java = FakeJava()
     result = await update_profile(_ctx(java=java), {"headline": "Senior AI Engineer"})

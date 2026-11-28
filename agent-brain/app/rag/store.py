@@ -124,10 +124,23 @@ class RagStore:
         return len(chunks)
 
     def query_hybrid(
-        self, query_text: str, query_embedding: list[float], top_k: int = 5
+        self,
+        query_text: str,
+        query_embedding: list[float],
+        top_k: int = 5,
+        resume_ids: frozenset[str] | None = None,
     ) -> list[RagChunk]:
-        """Hybrid retrieval: vector list + lexical list, fused with RRF (§5)."""
+        """Hybrid retrieval: vector list + lexical list, fused with RRF (§5).
+
+        Tenant isolation (P0): retrieval is scoped to the caller's own
+        documents. Job postings are public/shared, so they are always
+        visible. Resume chunks are visible ONLY when their resume id is in
+        ``resume_ids`` (the caller's own resumes, resolved from the Java
+        backend). When ``resume_ids`` is None or empty, only job chunks are
+        returned — fail closed, never leak another user's resume.
+        """
         limit = 2 * top_k
+        allowed = sorted(resume_ids) if resume_ids else []
         conn = self._connect()
         try:
             with conn.cursor() as cur:
@@ -135,10 +148,12 @@ class RagStore:
                     """
                     SELECT owner_type, owner_id, chunk_index, content
                     FROM rag.documents
+                    WHERE owner_type = 'job'
+                       OR (owner_type = 'resume' AND owner_id = ANY(%s::text[]))
                     ORDER BY embedding <=> %s::vector
                     LIMIT %s
                     """,
-                    (format_embedding(query_embedding), limit),
+                    (allowed, format_embedding(query_embedding), limit),
                 )
                 vector_rows = cur.fetchall()
                 cur.execute(
@@ -146,10 +161,12 @@ class RagStore:
                     SELECT owner_type, owner_id, chunk_index, content
                     FROM rag.documents
                     WHERE content_tsv @@ plainto_tsquery('english', %s)
+                      AND (owner_type = 'job'
+                           OR (owner_type = 'resume' AND owner_id = ANY(%s::text[])))
                     ORDER BY ts_rank(content_tsv, plainto_tsquery('english', %s)) DESC
                     LIMIT %s
                     """,
-                    (query_text, query_text, limit),
+                    (query_text, allowed, query_text, limit),
                 )
                 lexical_rows = cur.fetchall()
         finally:
