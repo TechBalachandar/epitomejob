@@ -35,6 +35,11 @@ class ChatAction(TypedDict, total=False):
     detail: str
 
 
+class SectionDraft(TypedDict):
+    specialist: str
+    draft: str
+
+
 class CoachState(TypedDict, total=False):
     messages: list[dict[str, str]]
     user_id: str
@@ -46,3 +51,9 @@ class CoachState(TypedDict, total=False):
     next: str
     reply_draft: str
     ollama_down: bool
+    # Planner (multi-intent): the ordered specialist plan, the index of
+    # the next step to run, and each specialist's draft in run order.
+    # Single-intent turns have a one-element plan and one section.
+    plan: list[str]
+    plan_step: int
+    section_drafts: list[SectionDraft]

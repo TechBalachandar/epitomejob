@@ -1,7 +1,12 @@
-"""LangGraph supervisor: supervisor -> one specialist -> respond (contract §6).
+"""LangGraph supervisor: supervisor -> planner -> specialist(s) -> respond (contract §6).
 
 Flow: ``supervisor`` routes (LLM, else the keyword fallback) and sets
-``next``; the chosen specialist runs; ``respond`` composes the reply.
+``next``; ``planner`` turns that route into an ordered plan — one
+specialist for a single intent, several for a multi-intent turn
+("find Java jobs in Reston and check my fit" -> job_discovery, then
+matching); each specialist runs in turn and the planner advances to
+the next step; ``respond`` combines the specialists' drafts (one
+section verbatim for a single intent, labelled sections for several).
 When Ollama is down the graph still answers from the deterministic
 fallback (routing table + tool results + template reply) and the reply
 ends with: "Note: the local model was unreachable, so this answer used
@@ -15,9 +20,10 @@ from dataclasses import dataclass
 
 from langgraph.graph import END, START, StateGraph
 
+from app.graph.planner import SECTION_LABELS, build_plan
 from app.graph.router import route_fallback, route_message
 from app.graph.specialists import FALLBACK_SUFFIX, SPECIALIST_NODES, SpecialistContext
-from app.graph.state import SPECIALISTS, ChatAction, Citation, CoachState
+from app.graph.state import SPECIALISTS, ChatAction, Citation, CoachState, SectionDraft
 from app.java_client import JavaClient
 from app.llm import OllamaClient
 from app.rag.index import index_jobs_and_resume
@@ -53,11 +59,74 @@ def _supervisor_node(ctx: SpecialistContext):
     return supervisor
 
 
+def _planner_node(ctx: SpecialistContext):
+    """Decide the plan, then advance it one specialist at a time.
+
+    First entry (no plan yet): build the plan from the message and the
+    supervisor's route, then point ``next`` at step 0. Later entries
+    (after a specialist): advance ``plan_step``; when the plan is done,
+    point ``next`` at ``respond``. The supervisor's single route is the
+    fallback when the message is not multi-intent.
+    """
+
+    async def planner(state: CoachState) -> CoachState:
+        plan = list(state.get("plan") or [])
+        step = int(state.get("plan_step") or 0)
+        if not plan:
+            messages = state.get("messages") or []
+            message = str(messages[-1].get("content", "")) if messages else ""
+            routed = str(state.get("specialist") or "matching")
+            plan = build_plan(message, routed)
+            step = 0
+            return CoachState(plan=plan, plan_step=step, next=plan[0])
+        step += 1
+        if step < len(plan):
+            return CoachState(plan_step=step, next=plan[step])
+        return CoachState(plan_step=step, next="respond")
+
+    return planner
+
+
 def _specialist_node(name: str, ctx: SpecialistContext):
     fn = SPECIALIST_NODES[name]  # type: ignore[assignment]
 
     async def node(state: CoachState) -> CoachState:
-        return await fn(state, ctx)  # type: ignore[no-any-return]
+        # A specialist's returned ``citations`` would overwrite the
+        # state's accumulated list, so merge them here (deduped) and
+        # append this specialist's draft to the section list. The
+        # respond node builds the reply from the sections, so a
+        # multi-specialist turn keeps every specialist's answer.
+        before_citations: list[Citation] = list(state.get("citations") or [])
+        before_sections: list[SectionDraft] = list(state.get("section_drafts") or [])
+        try:
+            result = await fn(state, ctx)  # type: ignore[no-any-return]
+        except Exception as exc:  # noqa: BLE001 - one specialist never kills the plan
+            logger.warning("specialist %s raised: %s", name, exc)
+            result = CoachState(
+                reply_draft=f"I could not finish the {name.replace('_', ' ')} step just now — please try that part again.",
+                citations=[],
+                actions=list(state.get("actions") or []),
+                specialists_used=list(state.get("specialists_used") or []) + [name],
+                next="respond",
+            )
+        merged: list[Citation] = list(before_citations)
+        seen: set[tuple[str, str]] = {(c["docId"], c["chunk"]) for c in merged}
+        for c in result.get("citations") or []:
+            key = (c["docId"], c["chunk"])
+            if key not in seen:
+                seen.add(key)
+                merged.append(c)
+        draft = str(result.get("reply_draft") or "")
+        sections = before_sections + [SectionDraft(specialist=name, draft=draft)] if draft else before_sections
+        out: CoachState = CoachState(
+            reply_draft=draft,
+            citations=merged,
+            actions=list(result.get("actions") or state.get("actions") or []),
+            specialists_used=list(result.get("specialists_used") or []),
+            section_drafts=sections,
+            next="respond",
+        )
+        return out
 
     return node
 
@@ -70,7 +139,19 @@ def _respond_node(ctx: SpecialistContext):
         # bans did not hold at temperature 0.8. The specialist drafts
         # are already plain-text answers, so the reply is the draft
         # verbatim — the respond node only adds the offline suffix.
-        draft = state.get("reply_draft") or "I could not produce an answer for that — please try rephrasing."
+        sections = list(state.get("section_drafts") or [])
+        if len(sections) > 1:
+            # Multi-specialist turn: combine the sections under short
+            # labels so the user can see which part answered which ask.
+            parts: list[str] = []
+            for section in sections:
+                label = SECTION_LABELS.get(section["specialist"], section["specialist"])
+                parts.append(f"{label}:\n{section['draft']}")
+            draft = "\n\n".join(parts)
+        elif sections:
+            draft = sections[0]["draft"]
+        else:
+            draft = state.get("reply_draft") or "I could not produce an answer for that — please try rephrasing."
         reply = draft
         if state.get("ollama_down") and FALLBACK_SUFFIX not in reply:
             reply = reply.rstrip() + "\n\n" + FALLBACK_SUFFIX
@@ -80,18 +161,26 @@ def _respond_node(ctx: SpecialistContext):
 
 
 def build_graph(ctx: SpecialistContext):
-    """Build the supervisor graph for one request's context."""
+    """Build the supervisor graph for one request's context.
+
+    Flow: supervisor (single route) -> planner (multi-intent plan,
+    or the single route) -> specialist -> planner (advance) -> ...
+    -> respond. Single-intent turns take the one-element plan, so
+    they behave exactly as before.
+    """
     graph: StateGraph = StateGraph(CoachState)
     graph.add_node("supervisor", _supervisor_node(ctx))
+    graph.add_node("planner", _planner_node(ctx))
     for name in SPECIALISTS:
         graph.add_node(name, _specialist_node(name, ctx))
     graph.add_node("respond", _respond_node(ctx))
     graph.add_edge(START, "supervisor")
+    graph.add_edge("supervisor", "planner")
     graph.add_conditional_edges(
-        "supervisor", lambda s: s.get("next", "matching"), {**{n: n for n in SPECIALISTS}, "respond": "respond"}
+        "planner", lambda s: s.get("next", "matching"), {**{n: n for n in SPECIALISTS}, "respond": "respond"}
     )
     for name in SPECIALISTS:
-        graph.add_edge(name, "respond")
+        graph.add_edge(name, "planner")
     graph.add_edge("respond", END)
     return graph.compile()
 
@@ -123,6 +212,9 @@ async def run_coach(
         next="matching",
         reply_draft="",
         ollama_down=not ollama_up,
+        plan=[],
+        plan_step=0,
+        section_drafts=[],
     )
     graph = build_graph(ctx)
     final = await graph.ainvoke(initial)

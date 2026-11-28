@@ -243,7 +243,7 @@ def test_copilot_endpoint_rejects_empty_fields(monkeypatch) -> None:  # type: ig
 
 def test_copilot_endpoint_returns_copilot_json_verbatim(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setattr(main_mod, "validate_token", _fake_validate)
-    monkeypatch.setattr(main_mod, "get_llm", lambda: FakeCopilotLLM([_valid_reply(4)]))
+    monkeypatch.setattr(main_mod, "get_copilot_llm", lambda: FakeCopilotLLM([_valid_reply(4)]))
     resp = _client().post("/resume-builder/copilot", json=_copilot_body(), headers=AUTH)
     assert resp.status_code == 200
     body = resp.json()
@@ -258,7 +258,7 @@ def test_copilot_endpoint_returns_copilot_json_verbatim(monkeypatch) -> None:  #
 
 def test_copilot_endpoint_applies_selection(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setattr(main_mod, "validate_token", _fake_validate)
-    monkeypatch.setattr(main_mod, "get_llm", lambda: FakeCopilotLLM([_valid_reply(3)]))
+    monkeypatch.setattr(main_mod, "get_copilot_llm", lambda: FakeCopilotLLM([_valid_reply(3)]))
     body = _copilot_body(user_context=json.dumps({"select_option": 1, "notes": "x"}))
     resp = _client().post("/resume-builder/copilot", json=body, headers=AUTH)
     assert resp.status_code == 200
@@ -268,7 +268,7 @@ def test_copilot_endpoint_applies_selection(monkeypatch) -> None:  # type: ignor
 
 def test_copilot_endpoint_ollama_down_returns_200_fallback(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setattr(main_mod, "validate_token", _fake_validate)
-    monkeypatch.setattr(main_mod, "get_llm", lambda: FakeCopilotLLM([None]))
+    monkeypatch.setattr(main_mod, "get_copilot_llm", lambda: FakeCopilotLLM([None]))
     resp = _client().post("/resume-builder/copilot", json=_copilot_body(), headers=AUTH)
     assert resp.status_code == 200
     body = resp.json()
