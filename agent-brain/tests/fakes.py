@@ -11,6 +11,7 @@ USER_ID = "00000000-0000-0000-0000-000000000001"
 TOKEN = "test-token"
 JOB_ID = "10000000-0000-0000-0000-000000000001"
 RESUME_ID = "20000000-0000-0000-0000-000000000002"
+TRACKER_ID = "30000000-0000-0000-0000-000000000003"
 
 
 class FakeOllama:
@@ -40,6 +41,8 @@ class FakeJava:
     def __init__(self) -> None:
         self.proposals: list[dict[str, object]] = []
         self.calls: list[str] = []
+        # Keyword args of every list_jobs call, in order (for F9 tests).
+        self.list_jobs_params: list[dict[str, object]] = []
 
     async def get_profile(self) -> dict[str, object]:
         self.calls.append("get_profile")
@@ -55,6 +58,7 @@ class FakeJava:
 
     async def list_jobs(self, **kwargs: object) -> list[dict[str, object]]:
         self.calls.append("list_jobs")
+        self.list_jobs_params.append(dict(kwargs))
         return [
             {
                 "id": JOB_ID, "title": "Senior AI Engineer", "company": "Acme Health",
@@ -77,7 +81,8 @@ class FakeJava:
         return []
 
     async def get_tracker(self) -> list[dict[str, object]]:
-        return []
+        self.calls.append("get_tracker")
+        return [{"id": TRACKER_ID, "jobId": JOB_ID, "status": "SAVED"}]
 
     async def get_interview_questions(self, job_id: str | None = None) -> list[dict[str, object]]:
         return [{"question": "Tell me about a system you designed."}]

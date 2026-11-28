@@ -3,6 +3,21 @@
 # Project name: epitomejob. Ollama is NOT in compose — it runs on the Mac
 # host and containers reach it via host.docker.internal:11434 (§2c).
 #
+# F12 — DEPLOYMENT HARDENING (2026-11-28):
+# - Infrastructure ports are bound to 127.0.0.1 (localhost-only): Postgres,
+#   RustFS, Temporal, Temporal UI, Eureka, Redis, Kafka, Elasticsearch,
+#   Kibana, Jaeger and the agent-brain/mcp-server debug ports are reachable
+#   from this machine only, never from the LAN. Only the gateway (:8080,
+#   the public API entry point) and web (:3000) listen on all interfaces.
+# - The secrets in this file (POSTGRES_PASSWORD, APP_JWT_SECRET, RustFS
+#   keys) are DEVELOPMENT defaults, fine for local dev on this machine.
+#   PRODUCTION must use docker-compose.prod.yml on top of this file:
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#   The prod file requires POSTGRES_PASSWORD, APP_JWT_SECRET,
+#   RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY to be set in .env (Compose
+#   `:?` syntax) and refuses to start if any is missing or empty — the
+#   stack fails closed instead of running on dev defaults.
+#
 # VERIFIED TAG CHANGES vs the contract (see report):
 # - temporalio/auto-setup:1.32.2 DOES NOT EXIST on Docker Hub (auto-setup
 #   publishing stopped after 1.29). Closest verified tag: 1.29.7
@@ -62,7 +77,7 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_DB: epitomejob
       POSTGRES_USER: epitomejob
@@ -81,8 +96,8 @@ services:
   rustfs:
     image: rustfs/rustfs:1.0.1
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     environment:
       RUSTFS_ACCESS_KEY: minioadmin
       RUSTFS_SECRET_KEY: minioadmin-dev
@@ -102,7 +117,7 @@ services:
   temporal:
     image: temporalio/auto-setup:1.29.7
     ports:
-      - "7233:7233"
+      - "127.0.0.1:7233:7233"
     environment:
       DB: postgres12
       DB_PORT: "5432"
@@ -127,7 +142,7 @@ services:
   temporal-ui:
     image: temporalio/ui:2.56.1
     ports:
-      - "8233:8080"
+      - "127.0.0.1:8233:8080"
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_CORS_ORIGINS: http://localhost:3000
@@ -241,7 +256,7 @@ services:
       dockerfile: Dockerfile
     image: epitomejob/agent-brain:w4
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       # Env names are exactly the pydantic-settings fields in
       # agent-brain/app/config.py (field `java_base_url` -> JAVA_BASE_URL,
@@ -294,7 +309,7 @@ services:
     image: epitomejob/mcp-service:5b
     command: python -m app.mcp.server
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     environment:
       JAVA_BASE_URL: http://backend:8081
       DATABASE_URL: postgresql://epitomejob:${POSTGRES_PASSWORD:-epitomejob-dev}@postgres:5432/epitomejob
@@ -354,7 +369,7 @@ services:
       dockerfile: eureka-server/Dockerfile
     image: epitomejob/eureka-server:5a
     ports:
-      - "8761:8761"
+      - "127.0.0.1:8761:8761"
     environment:
       # The registry does not register with itself.
       EUREKA_CLIENT_REGISTER_WITH_EUREKA: "false"
@@ -373,7 +388,7 @@ services:
   redis:
     image: redis:7.4-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -384,7 +399,7 @@ services:
   kafka:
     image: apache/kafka:3.9.1
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -418,7 +433,7 @@ services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.17.10
     ports:
-      - "9200:9200"
+      - "127.0.0.1:9200:9200"
     environment:
       discovery.type: single-node
       xpack.security.enabled: "false"
@@ -439,7 +454,7 @@ services:
   kibana:
     image: docker.elastic.co/kibana/kibana:8.17.10
     ports:
-      - "5601:5601"
+      - "127.0.0.1:5601:5601"
     environment:
       ELASTICSEARCH_HOSTS: http://elasticsearch:9200
     depends_on:
@@ -472,9 +487,9 @@ services:
   jaeger:
     image: jaegertracing/all-in-one:1.62.0
     ports:
-      - "16686:16686"
-      - "4317:4317"
-      - "4318:4318"
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
     healthcheck:

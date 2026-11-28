@@ -2,8 +2,14 @@
 
 ``run_supervisor_graph`` executes the LangGraph graph in-process inside
 the activity. ``index_resume_if_needed`` runs the lazy RAG indexing step.
-Activities build their own clients from settings + the caller's token —
-the token is passed in the workflow input, never stored.
+Activities build their own clients from settings + the caller's token.
+
+F4: the token is NEVER passed through the workflow input — it is looked
+up from the server-side token vault (``app.temporal.token_vault``) by
+the opaque ``vault_id`` the workflow carries. The final activity
+deletes the vault entry after a successful run; expiry (15 min) is the
+backstop, and a failed activity deliberately does NOT delete it, so a
+retry can still read the token.
 """
 
 from __future__ import annotations
@@ -19,8 +25,18 @@ from app.java_client import JavaClient
 from app.llm import OllamaClient
 from app.rag.index import index_jobs_and_resume
 from app.rag.store import RagStore
+from app.temporal.token_vault import get_vault
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_token(vault_id: str) -> str:
+    """Look the caller's token up in the vault. Raises when the entry is
+    missing or expired (e.g. the workflow outlived the 15-minute TTL)."""
+    token = get_vault().get(vault_id)
+    if not token:
+        raise RuntimeError("token vault entry missing or expired")
+    return token
 
 
 def _deps(token: str) -> CoachDeps:
@@ -38,19 +54,28 @@ def _deps(token: str) -> CoachDeps:
 
 @activity.defn
 async def run_supervisor_graph(input: dict[str, str]) -> dict[str, Any]:
-    deps = _deps(str(input["token"]))
+    token = _resolve_token(str(input["vault_id"]))
+    deps = _deps(token)
     try:
-        return await run_coach(
-            str(input["message"]), str(input["user_id"]), str(input["token"]), deps
+        result = await run_coach(
+            str(input["message"]), str(input["user_id"]), token, deps
         )
     finally:
         await deps.java.aclose()
         await deps.llm.aclose()
+    # Success only: delete the vault entry now that the workflow is done.
+    # A failure above leaves the entry in place so a retry can still use it.
+    try:
+        get_vault().delete(str(input["vault_id"]))
+    except Exception as exc:  # noqa: BLE001 - cleanup is best-effort; TTL covers it
+        activity.logger.warning("token vault cleanup failed: %s", exc)
+    return result
 
 
 @activity.defn
 async def index_resume_if_needed(input: dict[str, str]) -> dict[str, int]:
-    deps = _deps(str(input["token"]))
+    token = _resolve_token(str(input["vault_id"]))
+    deps = _deps(token)
     try:
         return await index_jobs_and_resume(deps.java, deps.store, deps.llm)
     except Exception as exc:  # noqa: BLE001 - indexing is best-effort

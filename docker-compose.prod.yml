@@ -1,0 +1,69 @@
+# EpitomeJob — PRODUCTION overlay (F12, 2026-11-28).
+#
+# Usage (from the repo root):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# This file does ONE thing: it makes the stack FAIL CLOSED instead of
+# running on development defaults. Every secret is required via Compose
+# `:?` syntax — if POSTGRES_PASSWORD, APP_JWT_SECRET, RUSTFS_ACCESS_KEY
+# or RUSTFS_SECRET_KEY is unset or empty in .env, `docker compose`
+# errors out before starting any container. There are no fallback values
+# here by design.
+#
+# Required in .env for production (generate each with a password manager
+# or `openssl rand -hex 32` — never reuse a dev value):
+#   POSTGRES_PASSWORD=<strong password, 32+ chars>
+#   APP_JWT_SECRET=<random secret, 64+ chars>
+#   RUSTFS_ACCESS_KEY=<object-storage access key>
+#   RUSTFS_SECRET_KEY=<object-storage secret key, 32+ chars>
+#
+# Ports: the base file already binds every infrastructure port to
+# 127.0.0.1 (localhost-only). Only the gateway (:8080) and web (:3000)
+# listen on all interfaces. This overlay adds no published ports.
+# Put the gateway/web behind a TLS reverse proxy in production; do not
+# expose Postgres, RustFS, Temporal, Redis, Kafka, Elasticsearch or
+# Jaeger to the internet.
+
+name: epitomejob
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}
+
+  rustfs:
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY must be set in .env for production}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY must be set in .env for production}
+
+  temporal:
+    environment:
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}
+
+  backend:
+    environment:
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?APP_JWT_SECRET must be set in .env for production}
+      MINIO_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY must be set in .env for production}
+      MINIO_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY must be set in .env for production}
+
+  resume-builder:
+    environment:
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?APP_JWT_SECRET must be set in .env for production}
+
+  agent-brain:
+    environment:
+      DATABASE_URL: postgresql://epitomejob:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}@postgres:5432/epitomejob
+
+  mcp-server:
+    environment:
+      DATABASE_URL: postgresql://epitomejob:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}@postgres:5432/epitomejob
+
+  temporal-worker:
+    environment:
+      DATABASE_URL: postgresql://epitomejob:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}@postgres:5432/epitomejob
+
+  gateway:
+    environment:
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?APP_JWT_SECRET must be set in .env for production}

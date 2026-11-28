@@ -38,10 +38,19 @@ export default function ApprovalsPage() {
   }, [queryClient]);
 
   async function handleDecision(id: string, decision: "approve" | "reject") {
+    // F6: the backend now executes an approved APPLY_JOB (tracker entry
+    // → APPLIED) in the same transaction as the approval, so the update
+    // survives the browser closing. The client-side calls below are
+    // best-effort refreshes of that same state (idempotent) — never the
+    // only path. A failed follow-up shows ONLY its error toast: the
+    // success toast is skipped when a follow-up failed, so the user never
+    // sees an error toast followed by a contradicting success toast.
+    let followUpFailed = false;
     try {
       const decided = await decide.mutateAsync({ id, decision });
-      // W2 apply flow (contract §6): an approved APPLY_JOB flips the
-      // tracker entry to APPLIED. Rejected/expired approvals leave it SAVED.
+      // W2 apply flow (contract §6): the backend already flipped the
+      // tracker entry to APPLIED; this re-applies the same state from the
+      // payload's trackerId and refreshes the tracker query.
       if (decision === "approve" && decided.action === "APPLY_JOB") {
         try {
           const payload = JSON.parse(decided.payload) as { trackerId?: string };
@@ -50,6 +59,7 @@ export default function ApprovalsPage() {
             void queryClient.invalidateQueries({ queryKey: ["tracker", "me"] });
           }
         } catch {
+          followUpFailed = true;
           toast({
             title: "Approved, but the tracker was not updated",
             description: "Open the Tracker page and move the job to Applied manually.",
@@ -58,10 +68,9 @@ export default function ApprovalsPage() {
         }
       }
       // W3 (contract §9): an approved UPDATE_PROFILE executes via the
-      // existing PUT /profiles/me call with payload.fields, mirroring the
-      // APPLY_JOB → tracker flip above. DRAFT_APPLICATION needs no extra
-      // call — the draft text lives in the approval payload and the inbox
-      // shows it.
+      // existing PUT /profiles/me call with payload.fields. DRAFT_APPLICATION
+      // needs no extra call — the draft text lives in the approval payload
+      // and the inbox shows it.
       if (decision === "approve" && decided.action === "UPDATE_PROFILE") {
         try {
           const payload = JSON.parse(decided.payload) as { fields?: ProfileUpdate };
@@ -70,6 +79,7 @@ export default function ApprovalsPage() {
             void queryClient.invalidateQueries({ queryKey: ["profile", "me"] });
           }
         } catch {
+          followUpFailed = true;
           toast({
             title: "Approved, but the profile was not updated",
             description: "Open the Profile page and apply the change manually.",
@@ -77,14 +87,16 @@ export default function ApprovalsPage() {
           });
         }
       }
-      toast({
-        title: decision === "approve" ? "Approved" : "Rejected",
-        description:
-          decision === "approve"
-            ? "The action is confirmed and the card left your inbox."
-            : "The request was rejected and the card left your inbox.",
-        variant: "success",
-      });
+      if (!followUpFailed) {
+        toast({
+          title: decision === "approve" ? "Approved" : "Rejected",
+          description:
+            decision === "approve"
+              ? "The action is confirmed and the card left your inbox."
+              : "The request was rejected and the card left your inbox.",
+          variant: "success",
+        });
+      }
     } catch (err) {
       toast({
         title: "Decision failed",

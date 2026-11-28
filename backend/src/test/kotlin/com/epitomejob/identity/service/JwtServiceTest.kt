@@ -49,6 +49,13 @@ class JwtServiceTest {
   }
 
   @Test
+  fun accessTokenCarriesAccessTypeClaim() {
+    val user = User("a@b.com", "hash", "A B")
+    val token = service().generateAccess(user)
+    assertEquals("access", service().parse(token).get("type", String::class.java))
+  }
+
+  @Test
   fun refreshTokenCarriesRefreshTypeClaim() {
     val user = User("a@b.com", "hash", "A B")
     val token = service().generateRefresh(user)

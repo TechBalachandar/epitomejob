@@ -212,4 +212,72 @@ class TrackerServiceTest {
     assertEquals("Senior Software Engineer, Backend (Java)", list[0].title)
     verify(entries).findByUserIdOrderByCreatedAtDesc(USER_ID)
   }
+
+  // ---- markApplied (F6: server-side APPLY_JOB execution) ----
+
+  @Test
+  fun markAppliedByTrackerIdFlipsSavedEntryAndNotifies() {
+    authenticate()
+    val entry = TrackerEntry(USER_ID, JOB_ID, null)
+    whenever(entries.findById(entry.id)).thenReturn(Optional.of(entry))
+    whenever(jobs.findById(JOB_ID)).thenReturn(Optional.of(job()))
+    whenever(entries.save(any())).thenAnswer { inv -> inv.getArgument<TrackerEntry>(0) }
+
+    val dto = service().markApplied(null, null, entry.id)
+
+    assertEquals("APPLIED", dto.status)
+    verify(notifications).create(eq(USER_ID), eq("TRACKER_CHANGED"),
+      eq("Application updated"),
+      eq("Senior Software Engineer, Backend (Java) moved to Applied."),
+      eq("/tracker"))
+  }
+
+  @Test
+  fun markAppliedByJobIdCreatesAppliedEntryWhenMissing() {
+    authenticate()
+    whenever(entries.findByUserIdAndJobId(USER_ID, JOB_ID)).thenReturn(Optional.empty())
+    whenever(jobs.findById(JOB_ID)).thenReturn(Optional.of(job()))
+    whenever(entries.save(any())).thenAnswer { inv -> inv.getArgument<TrackerEntry>(0) }
+
+    val dto = service().markApplied(JOB_ID, null, null)
+
+    assertEquals("APPLIED", dto.status)
+    assertEquals(JOB_ID, dto.jobId)
+    verify(notifications, never()).create(any(), any(), any(), any(), any())
+  }
+
+  @Test
+  fun markAppliedByJobIdFlipsExistingEntry() {
+    authenticate()
+    val entry = TrackerEntry(USER_ID, JOB_ID, null)
+    whenever(entries.findByUserIdAndJobId(USER_ID, JOB_ID)).thenReturn(Optional.of(entry))
+    whenever(jobs.findById(JOB_ID)).thenReturn(Optional.of(job()))
+    whenever(entries.save(any())).thenAnswer { inv -> inv.getArgument<TrackerEntry>(0) }
+
+    val dto = service().markApplied(JOB_ID, null, null)
+
+    assertEquals("APPLIED", dto.status)
+  }
+
+  @Test
+  fun markAppliedWithNoIdsIs400() {
+    authenticate()
+
+    val ex = assertThrows(ResponseStatusException::class.java) {
+      service().markApplied(null, null, null)
+    }
+    assertEquals(400, ex.statusCode.value())
+  }
+
+  @Test
+  fun markAppliedByOthersTrackerIdIs404() {
+    authenticate()
+    val entry = TrackerEntry(UUID.randomUUID(), JOB_ID, null)
+    whenever(entries.findById(entry.id)).thenReturn(Optional.of(entry))
+
+    val ex = assertThrows(ResponseStatusException::class.java) {
+      service().markApplied(null, null, entry.id)
+    }
+    assertEquals(404, ex.statusCode.value())
+  }
 }

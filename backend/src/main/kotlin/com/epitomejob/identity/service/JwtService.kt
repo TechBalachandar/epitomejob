@@ -40,6 +40,11 @@ class JwtService(
     return Jwts.builder().subject(user.id.toString())
       .claim(AppConstants.Security.CLAIM_EMAIL, user.email)
       .claim(AppConstants.Security.CLAIM_ROLE, AppConstants.Security.ROLE_PREFIX + user.role.name)
+      // Explicit type claim: the backend filter (and the gateway's
+      // JwtValidator) reject tokens whose type is "refresh", so access
+      // tokens must say so. Tokens minted before this claim was added
+      // carry no type and are still accepted — they expire in 15 min.
+      .claim(AppConstants.Security.CLAIM_TYPE, AppConstants.Security.TOKEN_TYPE_ACCESS)
       .issuedAt(Date()).expiration(Date(System.currentTimeMillis() + accessExpirationMs))
       .signWith(key).compact()
   }

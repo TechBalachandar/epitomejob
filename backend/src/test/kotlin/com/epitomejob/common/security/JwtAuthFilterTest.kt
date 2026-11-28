@@ -2,6 +2,8 @@ package com.epitomejob.common.security
 
 import com.epitomejob.identity.service.JwtService
 import io.jsonwebtoken.Claims
+import io.jsonwebtoken.ExpiredJwtException
+import io.jsonwebtoken.security.SignatureException
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -75,6 +77,61 @@ class JwtAuthFilterTest {
     val auth = SecurityContextHolder.getContext().authentication
     assertEquals(USER_ID.toString(), auth?.name)
     assertTrue(auth?.authorities?.isEmpty() ?: false)
+  }
+
+  @Test
+  fun refreshTokenIsRejectedAsApiCredential() {
+    // F3: a refresh token is a valid JWT, but it must never authenticate
+    // an API call. The filter leaves the request unauthenticated and the
+    // chain still runs; SecurityConfig turns the missing auth into 401.
+    val claims = mock(Claims::class.java)
+    Mockito.`when`(claims.get("type", String::class.java)).thenReturn("refresh")
+    Mockito.`when`(request.getHeader("Authorization")).thenReturn("Bearer refresh-token")
+    Mockito.`when`(jwt.parse("refresh-token")).thenReturn(claims)
+
+    JwtAuthFilter(jwt).doFilter(request, response, chain)
+
+    assertNull(SecurityContextHolder.getContext().authentication)
+    verify(chain).doFilter(request, response)
+  }
+
+  @Test
+  fun accessTokenWithExplicitTypeClaimIsAccepted() {
+    val claims = mock(Claims::class.java)
+    Mockito.`when`(claims.subject).thenReturn(USER_ID.toString())
+    Mockito.`when`(claims.get("type", String::class.java)).thenReturn("access")
+    Mockito.`when`(claims.get("role", String::class.java)).thenReturn("ROLE_USER")
+    Mockito.`when`(request.getHeader("Authorization")).thenReturn("Bearer access-token")
+    Mockito.`when`(jwt.parse("access-token")).thenReturn(claims)
+
+    JwtAuthFilter(jwt).doFilter(request, response, chain)
+
+    val auth = SecurityContextHolder.getContext().authentication
+    assertEquals(USER_ID.toString(), auth?.name)
+    assertTrue(auth?.authorities?.any { a -> a.authority == "ROLE_USER" } ?: false)
+    verify(chain).doFilter(request, response)
+  }
+
+  @Test
+  fun expiredAccessTokenIsRejected() {
+    Mockito.`when`(request.getHeader("Authorization")).thenReturn("Bearer expired-token")
+    Mockito.`when`(jwt.parse("expired-token")).thenThrow(ExpiredJwtException(null, null, "expired"))
+
+    JwtAuthFilter(jwt).doFilter(request, response, chain)
+
+    assertNull(SecurityContextHolder.getContext().authentication)
+    verify(chain).doFilter(request, response)
+  }
+
+  @Test
+  fun invalidSignatureIsRejected() {
+    Mockito.`when`(request.getHeader("Authorization")).thenReturn("Bearer forged-token")
+    Mockito.`when`(jwt.parse("forged-token")).thenThrow(SignatureException("bad signature"))
+
+    JwtAuthFilter(jwt).doFilter(request, response, chain)
+
+    assertNull(SecurityContextHolder.getContext().authentication)
+    verify(chain).doFilter(request, response)
   }
 
   @Test

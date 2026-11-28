@@ -12,6 +12,7 @@ No other sources are indexed in W3.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from app.java_client import JavaClient, JavaClientError
@@ -66,8 +67,14 @@ async def index_document(
     if embeddings is None:
         logger.warning("Skipping index of %s:%s — Ollama embeddings down", owner_type, owner_id)
         return 0
-    count = store.replace_document(
-        owner_type, owner_id, [(c.index, c.text) for c in chunks], embeddings, metadata
+    # F10: the store is sync psycopg — run it off the event loop.
+    count = await asyncio.to_thread(
+        store.replace_document,
+        owner_type,
+        owner_id,
+        [(c.index, c.text) for c in chunks],
+        embeddings,
+        metadata,
     )
     _INDEXED.add(f"{owner_type}:{owner_id}")
     return count
@@ -101,8 +108,10 @@ async def index_jobs_and_resume(java: JavaClient, store: RagStore, llm: OllamaCl
     except Exception as exc:  # noqa: BLE001
         logger.warning("Lazy resume indexing skipped: %s", exc)
         resumes = []
+    # F11: READY only — a PROCESSING/FAILED resume has no usable text and
+    # get_resume_text rejects it anyway; never index a non-READY resume.
     ready = [r for r in resumes if str(r.get("status", "")).upper() == "READY"]
-    candidates = ready or resumes
+    candidates = ready
     if candidates:
         resume = candidates[0]
         resume_id = str(resume.get("id", ""))

@@ -104,6 +104,59 @@ class TrackerService(
     entries.delete(findOwned(id))
   }
 
+  /**
+   * F6: server-side execution of an approved APPLY_JOB. Finds the tracker
+   * entry by trackerId when the payload carries one; otherwise finds (or
+   * creates) the entry for (user, jobId) and flips it to APPLIED. Called
+   * from ApprovalService.decide() inside the same transaction as the
+   * approval status change, so the approval and the tracker update commit
+   * or roll back together — a closed browser can no longer strand an
+   * approved application with no tracker update. A notification is sent
+   * only when an existing entry's status actually changes, mirroring
+   * update(); a newly created APPLIED entry notifies nobody, like create().
+   */
+  @Transactional
+  fun markApplied(jobId: UUID?, resumeId: UUID?, trackerId: UUID?): TrackerDto {
+    val userId = SecurityUtil.currentUserId()
+    val entry: TrackerEntry
+    val isNew: Boolean
+    if (trackerId != null) {
+      entry = findOwned(trackerId)
+      isNew = false
+    } else if (jobId != null) {
+      val existing = entries.findByUserIdAndJobId(userId, jobId)
+      if (existing.isPresent) {
+        entry = existing.get()
+        isNew = false
+      } else {
+        entry = TrackerEntry(
+          userId = userId, jobId = jobId, resumeId = resumeId,
+          status = AppConstants.Tracker.STATUS_APPLIED
+        )
+        isNew = true
+      }
+    } else {
+      throw ResponseStatusException(HttpStatus.BAD_REQUEST, AppConstants.Errors.JOB_ID_REQUIRED)
+    }
+    val oldStatus = entry.status
+    entry.status = AppConstants.Tracker.STATUS_APPLIED
+    if (resumeId != null) {
+      entry.resumeId = resumeId
+    }
+    entry.touch()
+    val saved = entries.save(entry)
+    val job = findJob(saved.jobId)
+    if (!isNew && oldStatus != AppConstants.Tracker.STATUS_APPLIED) {
+      notifications.create(saved.userId,
+        AppConstants.Notification.TYPE_TRACKER_CHANGED,
+        AppConstants.Notification.TRACKER_TITLE,
+        String.format(AppConstants.Notification.TRACKER_BODY_FORMAT,
+          job.title, label(AppConstants.Tracker.STATUS_APPLIED)),
+        AppConstants.Notification.LINK_TRACKER)
+    }
+    return TrackerDto.from(saved, job)
+  }
+
   private fun findOwned(id: UUID): TrackerEntry {
     val userId = SecurityUtil.currentUserId()
     return entries.findById(id)

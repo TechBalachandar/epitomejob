@@ -20,7 +20,7 @@ from app.coach_tools import (  # Phase 5B: was `app.mcp.tools`
     update_profile,
 )
 from app.rag.store import RagStore
-from tests.fakes import JOB_ID, RESUME_ID, FakeJava, FakeOllama, FakeStore
+from tests.fakes import JOB_ID, RESUME_ID, TRACKER_ID, FakeJava, FakeOllama, FakeStore
 
 
 def _ctx(**kwargs) -> ToolContext:
@@ -128,7 +128,62 @@ async def test_apply_to_job_proposes_only() -> None:
     assert result == {"status": "proposed", "approvalId": "approval-1"}
     assert java.proposals[0]["action"] == "APPLY_JOB"
     payload = java.proposals[0]["payload"]
-    assert payload == {"jobId": JOB_ID, "resumeId": RESUME_ID}
+    # F6: the payload carries trackerId so the approvals page can update
+    # the tracker when the user approves.
+    assert payload == {"jobId": JOB_ID, "resumeId": RESUME_ID, "trackerId": TRACKER_ID}
+
+
+async def test_apply_to_job_tracker_id_null_when_untracked() -> None:
+    """F6: no tracker entry for the job — trackerId is null and the
+    backend resolves it on approval, instead of the field going missing."""
+
+    class NoTrackerJava(FakeJava):
+        async def get_tracker(self) -> list[dict[str, object]]:
+            return []
+
+    java = NoTrackerJava()
+    result = await apply_to_job(_ctx(java=java), JOB_ID)
+    assert result["status"] == "proposed"
+    assert java.proposals[0]["payload"] == {
+        "jobId": JOB_ID,
+        "resumeId": RESUME_ID,
+        "trackerId": None,
+    }
+
+
+async def test_apply_to_job_rejects_non_ready_resume() -> None:
+    """F11: the user's only resume is PROCESSING — no READY resume, so
+    applying must fail with a clear error, not silently use the
+    unfinished resume."""
+
+    class ProcessingJava(FakeJava):
+        async def list_resumes(self) -> list[dict[str, object]]:
+            return [{"id": RESUME_ID, "status": "PROCESSING"}]
+
+    with pytest.raises(ToolError, match="no READY resume"):
+        await apply_to_job(_ctx(java=ProcessingJava()), JOB_ID)
+
+
+async def test_draft_application_rejects_non_ready_resume() -> None:
+    """F11: same rule for drafting — a FAILED resume is not usable."""
+
+    class FailedJava(FakeJava):
+        async def list_resumes(self) -> list[dict[str, object]]:
+            return [{"id": RESUME_ID, "status": "FAILED"}]
+
+    with pytest.raises(ToolError, match="no READY resume"):
+        await draft_application(_ctx(java=FailedJava(), llm=FakeOllama(down=True)), JOB_ID)
+
+
+async def test_apply_to_job_rejects_explicit_non_ready_resume() -> None:
+    """F11: an explicitly passed resume id is verified READY too."""
+
+    class ProcessingJava(FakeJava):
+        async def list_resumes(self) -> list[dict[str, object]]:
+            return [{"id": RESUME_ID, "status": "PROCESSING"}]
+
+    with pytest.raises(ToolError, match="is PROCESSING"):
+        await apply_to_job(_ctx(java=ProcessingJava()), JOB_ID, RESUME_ID)
 
 
 async def test_draft_application_proposes_with_preview() -> None:

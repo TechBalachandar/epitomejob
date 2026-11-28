@@ -10,9 +10,10 @@ validated profile (a body userId that differs returns 401).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
-import uuid
+from dataclasses import dataclass
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -23,7 +24,7 @@ from app.auth import InvalidTokenError, JavaUnavailableError, validate_token
 from app.config import settings
 from app.graph.copilot import run_copilot
 from app.graph.supervisor import CoachDeps, run_coach
-from app.java_client import JavaClient
+from app.java_client import JavaClient, JavaClientError
 from app.llm import OllamaClient
 from app.rag.chunking import chunk_document
 from app.rag.store import RagChunk, RagStore
@@ -103,6 +104,11 @@ class ChatResponse(BaseModel):
     citations: list[CitationOut] = []
     actions: list[ActionOut] = []
     specialistsUsed: list[str] = []
+    # F5: set only when the Temporal workflow is still running after the
+    # HTTP wait timed out. The client can retry; the workflow id is the
+    # idempotency key, so a retry reuses the same run instead of starting
+    # a duplicate. Omitted (None) on every completed turn.
+    pendingWorkflowId: str | None = None
 
 
 class HealthResponse(BaseModel):
@@ -199,14 +205,51 @@ async def _temporal_is_up() -> bool:
         return False
 
 
-async def _run_via_temporal(message: str, user_id: str, token: str) -> dict[str, object] | None:
-    """Run the chat through Temporal. Returns None when Temporal is unusable
-    (caller falls back to in-process)."""
+@dataclass
+class TemporalOutcome:
+    """Result of attempting a Temporal chat run.
+
+    status "done": ``result`` holds the ChatResponse dict.
+    status "pending": the workflow was started and is still running after
+    the HTTP wait timed out — ``workflow_id`` names it. The caller must
+    NOT run in-process, or the workflow and the fallback would both
+    execute (and could both propose an approval).
+    status "unavailable": no workflow was started, so an in-process
+    fallback is safe (no duplication possible).
+    """
+
+    status: str  # "done" | "pending" | "unavailable"
+    result: dict[str, object] | None = None
+    workflow_id: str | None = None
+
+
+def _coach_workflow_id(user_id: str, message: str) -> str:
+    """Deterministic workflow id: the idempotency key (F5).
+
+    The same user asking the same thing maps to the same id, so a retry
+    reuses the in-flight (or already finished) run instead of starting a
+    second one that could propose a duplicate approval. Combined with
+    ``ALLOW_DUPLICATE_FAILED_ONLY``, a genuinely failed run may still be
+    retried with a fresh start.
+    """
+    digest = hashlib.sha256(message.strip().lower().encode("utf-8")).hexdigest()[:16]
+    return f"coach-{user_id}-{digest}"
+
+
+async def _run_via_temporal(message: str, user_id: str, token: str) -> TemporalOutcome | None:
+    """Run the chat through Temporal.
+
+    Returns a TemporalOutcome; None is treated the same as "unavailable"
+    by the caller (kept for the tests that stub this function).
+    """
     if not settings.temporal_enabled:
-        return None
+        return TemporalOutcome(status="unavailable")
     try:
         from temporalio.client import Client
+        from temporalio.common import WorkflowIdReusePolicy
+        from temporalio.exceptions import WorkflowAlreadyStartedError
 
+        from app.temporal.token_vault import get_vault
         from app.temporal.workflows import CoachChatInput, CoachWorkflow
 
         client = await asyncio.wait_for(
@@ -215,17 +258,36 @@ async def _run_via_temporal(message: str, user_id: str, token: str) -> dict[str,
         # NOTE: temporalio 1.36 Client has no close() — do NOT add one here.
         # The old finally: await client.close() raised AttributeError after
         # every run and discarded the workflow result, forcing a fallback.
-        handle = await client.start_workflow(
-            CoachWorkflow.run,
-            CoachChatInput(message=message, user_id=user_id, token=token),
-            id=f"coach-{user_id}-{uuid.uuid4()}",
-            task_queue="coach-queue",
-        )
-        result = await asyncio.wait_for(handle.result(), timeout=settings.ollama_timeout_s)
-        return result  # type: ignore[return-value]
-    except Exception as exc:  # noqa: BLE001 - fall back in-process per §7
-        logger.warning("Temporal /chat failed, falling back in-process: %s", exc)
-        return None
+        # F4: the raw token never enters the workflow input — it goes in
+        # the server-side vault and only the opaque vault_id travels.
+        vault_id = get_vault().put(user_id, token)
+        workflow_id = _coach_workflow_id(user_id, message)
+        try:
+            handle = await client.start_workflow(
+                CoachWorkflow.run,
+                CoachChatInput(message=message, user_id=user_id, vault_id=vault_id),
+                id=workflow_id,
+                task_queue="coach-queue",
+                id_reuse_policy=WorkflowIdReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+            )
+        except WorkflowAlreadyStartedError:
+            # Same user, same message, run already live (or finished):
+            # reuse it instead of starting a duplicate.
+            handle = client.get_workflow_handle(workflow_id)
+        try:
+            result = await asyncio.wait_for(handle.result(), timeout=settings.ollama_timeout_s)
+        except asyncio.TimeoutError:
+            # The workflow is still running. Do NOT fall back in-process:
+            # it may still propose an approval, and a second execution
+            # would duplicate it. Return pending instead.
+            logger.warning(
+                "Temporal /chat timed out waiting for %s — returning pending", workflow_id
+            )
+            return TemporalOutcome(status="pending", workflow_id=workflow_id)
+        return TemporalOutcome(status="done", result=result)  # type: ignore[arg-type]
+    except Exception as exc:  # noqa: BLE001 - no workflow started: fallback is safe
+        logger.warning("Temporal /chat unavailable, falling back in-process: %s", exc)
+        return TemporalOutcome(status="unavailable")
 
 
 def _deps_for(token: str) -> CoachDeps:
@@ -248,7 +310,7 @@ async def health() -> HealthResponse:
     )
 
 
-@app.post("/chat", response_model=ChatResponse)
+@app.post("/chat", response_model=ChatResponse, response_model_exclude_none=True)
 async def chat(req: ChatRequest, authorization: str | None = Header(default=None)) -> ChatResponse:
     if not req.message or not req.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty")
@@ -256,9 +318,22 @@ async def chat(req: ChatRequest, authorization: str | None = Header(default=None
     if req.userId != user_id:
         raise HTTPException(status_code=401, detail="userId does not match the token")
     try:
-        result = await _run_via_temporal(req.message, user_id, token)
-        if result is None:
-            result = await run_coach(req.message, user_id, token, _deps_for(token))
+        outcome = await _run_via_temporal(req.message, user_id, token)
+        if outcome is not None and outcome.status == "pending":
+            # F5: the workflow is still running. Tell the client to retry
+            # later (same message reuses the same workflow id) instead of
+            # running a second copy in-process.
+            return ChatResponse(
+                reply=(
+                    "Your Coach is still working on that — it is taking longer "
+                    "than usual. Ask again in a moment and I will pick up "
+                    "where it left off."
+                ),
+                pendingWorkflowId=outcome.workflow_id,
+            )
+        if outcome is not None and outcome.status == "done" and outcome.result is not None:
+            return ChatResponse(**outcome.result)  # type: ignore[arg-type]
+        result = await run_coach(req.message, user_id, token, _deps_for(token))
         return ChatResponse(**result)  # type: ignore[arg-type]
     except (InvalidTokenError, JavaUnavailableError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -324,6 +399,18 @@ async def rag_index(
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         if req.ownerId not in {str(r.get("id")) for r in resumes}:
             raise HTTPException(status_code=404, detail="resume not found for this user")
+    if req.ownerType == "job":
+        # F7: a job document is shared — it must exist in the authoritative
+        # backend before anyone may (re)index it. Without this check any
+        # authenticated user could overwrite any job's RAG content.
+        try:
+            await java.get_job(req.ownerId)
+        except JavaClientError as exc:
+            if exc.status == 404:
+                raise HTTPException(status_code=404, detail="job not found") from exc
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except JavaUnavailableError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
     chunks = chunk_document(req.text)
     if not chunks:
         return {"docId": req.docId, "chunks": 0}
@@ -332,7 +419,9 @@ async def rag_index(
     if embeddings is None:
         raise HTTPException(status_code=503, detail="Ollama embeddings unavailable")
     try:
-        count = get_store().replace_document(
+        # F10: the store is sync psycopg — run it off the event loop.
+        count = await asyncio.to_thread(
+            get_store().replace_document,
             req.ownerType,
             req.ownerId,
             [(c.index, c.text) for c in chunks],
@@ -372,8 +461,13 @@ async def rag_query(
         # Ollama down: zero hits, never an error for this endpoint.
         return {"chunks": []}
     try:
-        chunks: list[RagChunk] = get_store().query_hybrid(
-            req.query, embeddings[0], top_k=top_k, resume_ids=resume_ids
+        # F10: the store is sync psycopg — run it off the event loop.
+        chunks: list[RagChunk] = await asyncio.to_thread(
+            get_store().query_hybrid,
+            req.query,
+            embeddings[0],
+            top_k=top_k,
+            resume_ids=resume_ids,
         )
     except Exception as exc:  # noqa: BLE001
         logger.exception("rag query failed")

@@ -2,7 +2,12 @@ package com.epitomejob.approval.service
 
 import com.epitomejob.approval.model.Approval
 import com.epitomejob.approval.repository.ApprovalRepository
+import com.epitomejob.job.model.Job
 import com.epitomejob.notification.service.NotificationService
+import com.epitomejob.tracker.dto.TrackerDto
+import com.epitomejob.tracker.model.TrackerEntry
+import com.epitomejob.tracker.service.TrackerService
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -13,6 +18,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.isNull
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -32,6 +39,9 @@ class ApprovalServiceTest {
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
     private val APPROVAL_ID: UUID = UUID.randomUUID()
+    private val JOB_ID: UUID = UUID.randomUUID()
+    private val RESUME_ID: UUID = UUID.randomUUID()
+    private val TRACKER_ID: UUID = UUID.randomUUID()
   }
 
   @Mock
@@ -39,6 +49,9 @@ class ApprovalServiceTest {
 
   @Mock
   private lateinit var notifications: NotificationService
+
+  @Mock
+  private lateinit var tracker: TrackerService
 
   @AfterEach
   fun clearContext() {
@@ -51,7 +64,7 @@ class ApprovalServiceTest {
   }
 
   private fun service(): ApprovalService {
-    return ApprovalService(approvals, notifications)
+    return ApprovalService(approvals, notifications, tracker, ObjectMapper())
   }
 
   private fun pendingApproval(): Approval {
@@ -59,6 +72,23 @@ class ApprovalServiceTest {
       USER_ID, "CREATE_APPLICATION", "{\"jobId\":\"job-1\"}",
       "token-hash", Instant.now().plusSeconds(3600L)
     )
+  }
+
+  private fun applyJobApproval(payload: String): Approval {
+    return Approval(
+      USER_ID, "APPLY_JOB", payload,
+      "token-hash", Instant.now().plusSeconds(3600L)
+    )
+  }
+
+  private fun appliedDto(): TrackerDto {
+    val job = Job("Senior Software Engineer, Backend (Java)", "Northwind Health Systems",
+      "Reston, VA", "Hybrid", 145000, 175000, true,
+      listOf("Java 21", "Spring Boot", "Kafka"), "Backend APIs.", "Backend",
+      Instant.parse("2026-11-10T09:00:00Z"))
+    val entry = TrackerEntry(userId = USER_ID, jobId = JOB_ID, resumeId = RESUME_ID,
+      status = "APPLIED")
+    return TrackerDto.from(entry, job)
   }
 
   @Test
@@ -126,6 +156,79 @@ class ApprovalServiceTest {
     whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
 
     assertEquals("REJECTED", service().decide(APPROVAL_ID, false).status)
+  }
+
+  // ---- F6: approving APPLY_JOB executes the tracker update server-side ----
+
+  @Test
+  fun approveApplyJobExecutesTrackerUpdateWithTrackerId() {
+    authenticate()
+    val approval = applyJobApproval(
+      "{\"jobId\":\"$JOB_ID\",\"resumeId\":\"$RESUME_ID\",\"trackerId\":\"$TRACKER_ID\"}"
+    )
+    whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
+    whenever(tracker.markApplied(any(), any(), any())).thenReturn(appliedDto())
+
+    val decided = service().decide(APPROVAL_ID, true)
+
+    assertEquals("APPROVED", decided.status)
+    verify(tracker).markApplied(eq(JOB_ID), eq(RESUME_ID), eq(TRACKER_ID))
+  }
+
+  @Test
+  fun approveApplyJobWithoutTrackerIdFallsBackToJobId() {
+    authenticate()
+    val approval = applyJobApproval("{\"jobId\":\"$JOB_ID\",\"resumeId\":\"$RESUME_ID\"}")
+    whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
+    whenever(tracker.markApplied(any(), any(), any())).thenReturn(appliedDto())
+
+    val decided = service().decide(APPROVAL_ID, true)
+
+    assertEquals("APPROVED", decided.status)
+    verify(tracker).markApplied(eq(JOB_ID), eq(RESUME_ID), isNull())
+  }
+
+  @Test
+  fun approveApplyJobExecutionFailureLeavesApprovalPending() {
+    authenticate()
+    val approval = applyJobApproval("{\"jobId\":\"$JOB_ID\"}")
+    whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(tracker.markApplied(any(), any(), any()))
+      .thenThrow(ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"))
+
+    val ex = assertThrows(ResponseStatusException::class.java) {
+      service().decide(APPROVAL_ID, true)
+    }
+    assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
+    // The status change is never persisted: the approval stays PENDING and
+    // can be approved again once the tracker problem is fixed (retryable).
+    verify(approvals, never()).save(any())
+  }
+
+  @Test
+  fun approveApplyJobWithMalformedPayloadIs400() {
+    authenticate()
+    val approval = applyJobApproval("{not json")
+    whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+
+    val ex = assertThrows(ResponseStatusException::class.java) {
+      service().decide(APPROVAL_ID, true)
+    }
+    assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
+    verify(approvals, never()).save(any())
+  }
+
+  @Test
+  fun rejectApplyJobExecutesNothing() {
+    authenticate()
+    val approval = applyJobApproval("{\"jobId\":\"$JOB_ID\"}")
+    whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
+
+    assertEquals("REJECTED", service().decide(APPROVAL_ID, false).status)
+    verify(tracker, never()).markApplied(any(), any(), any())
   }
 
   @Test

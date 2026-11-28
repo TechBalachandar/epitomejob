@@ -25,6 +25,9 @@ from __future__ import annotations
 import contextvars
 import logging
 import time
+from collections import OrderedDict
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import httpx
 import uvicorn
@@ -42,21 +45,43 @@ logger = logging.getLogger(__name__)
 
 TOKEN_CACHE_TTL_S = 900.0
 
+# F8: bound the token cache so a long-lived server cannot accumulate raw
+# bearer tokens without limit. At most this many validated tokens are
+# retained; expired entries are evicted on every access and, when the
+# cache is full, the oldest entry is evicted first. Raw tokens are
+# therefore kept only while they are valid and the cache stays small.
+TOKEN_CACHE_MAX_ENTRIES = 1000
+
 _token_var: contextvars.ContextVar[str] = contextvars.ContextVar("mcp_token", default="")
 _user_var: contextvars.ContextVar[str] = contextvars.ContextVar("mcp_user_id", default="")
 
-# token -> (user_id, validated_at)
-_TOKEN_CACHE: dict[str, tuple[str, float]] = {}
+# token -> (user_id, validated_at), insertion-ordered so the oldest entry
+# is evicted first when the cache is full.
+_TOKEN_CACHE: OrderedDict[str, tuple[str, float]] = OrderedDict()
+
+
+def _evict_expired(now: float) -> None:
+    """Drop every cache entry older than the TTL (the cache is capped at
+    1000 entries, so this linear sweep is cheap)."""
+    expired = [t for t, (_, at) in _TOKEN_CACHE.items() if now - at >= TOKEN_CACHE_TTL_S]
+    for token in expired:
+        del _TOKEN_CACHE[token]
 
 
 async def _validate_cached(token: str) -> str:
+    _evict_expired(time.monotonic())
     cached = _TOKEN_CACHE.get(token)
-    if cached and time.monotonic() - cached[1] < TOKEN_CACHE_TTL_S:
+    if cached:
+        # Still valid (expired entries were just evicted). Refresh its
+        # position so a frequently used token is not evicted as "oldest".
+        _TOKEN_CACHE.move_to_end(token)
         return cached[0]
     profile = await validate_token(token, settings.java_base_url)
     user_id = str(profile.get("userId", ""))
     if not user_id:
         raise InvalidTokenError("profile has no userId")
+    if len(_TOKEN_CACHE) >= TOKEN_CACHE_MAX_ENTRIES:
+        _TOKEN_CACHE.popitem(last=False)  # evict the oldest entry
     _TOKEN_CACHE[token] = (user_id, time.monotonic())
     return user_id
 
@@ -108,12 +133,22 @@ async def _send_json(send: object, status: int, payload: dict[str, str]) -> None
     await send({"type": "http.response.body", "body": body})  # type: ignore[operator]
 
 
-def _tool_context() -> ToolContext:
+@asynccontextmanager
+async def tool_context() -> AsyncIterator[ToolContext]:
+    """Build a fresh ToolContext for one tool invocation and close its
+    clients when the invocation finishes, success or failure (F8).
+
+    JavaClient and OllamaClient each hold an httpx client; leaving them
+    open leaked a connection per tool call. RagStore opens a psycopg
+    connection per operation and closes it itself, so it needs no close
+    here. Each client's close runs in its own try/except so one failing
+    close cannot mask the other (or the tool's own error).
+    """
     token = _token_var.get()
     user_id = _user_var.get()
     if not token or not user_id:
         raise RuntimeError("no validated Bearer token on this MCP connection")
-    return ToolContext(
+    ctx = ToolContext(
         java=JavaClient(settings.java_base_url, token),
         store=RagStore(settings.database_url),
         llm=OllamaClient(
@@ -125,6 +160,14 @@ def _tool_context() -> ToolContext:
         token=token,
         user_id=user_id,
     )
+    try:
+        yield ctx
+    finally:
+        for name, client in (("java", ctx.java), ("llm", ctx.llm)):
+            try:
+                await client.aclose()
+            except Exception:  # noqa: BLE001 — close must never fail the call
+                logger.warning("tool_context: failed to close %s client", name)
 
 
 mcp = FastMCP("epitomejob-coach")
@@ -139,46 +182,53 @@ async def search_jobs(
     limit: int = 10,
 ) -> list[dict[str, object]]:
     """Search jobs via the Java backend (GET /jobs). limit default 10, max 20."""
-    return await mcp_tools.search_jobs(
-        _tool_context(), query=query, location=location, work_type=workType,
-        sponsors_h1b=sponsorsH1b, limit=limit,
-    )
+    async with tool_context() as ctx:
+        return await mcp_tools.search_jobs(
+            ctx, query=query, location=location, work_type=workType,
+            sponsors_h1b=sponsorsH1b, limit=limit,
+        )
 
 
 @mcp.tool
 async def parse_resume(resumeId: str) -> dict[str, object]:
     """Read a resume's parsed text (first 4000 chars) via Java GET /resumes/{id}/text."""
-    return await mcp_tools.parse_resume(_tool_context(), resumeId)
+    async with tool_context() as ctx:
+        return await mcp_tools.parse_resume(ctx, resumeId)
 
 
 @mcp.tool
 async def match_score(jobId: str) -> dict[str, object]:
     """Get the match score, reasons and gaps for a job via Java GET /matches/{jobId}."""
-    return await mcp_tools.match_score(_tool_context(), jobId)
+    async with tool_context() as ctx:
+        return await mcp_tools.match_score(ctx, jobId)
 
 
 @mcp.tool
 async def ask_docs(query: str, topK: int = 5) -> dict[str, object]:
     """Ask the RAG index (hybrid vector + lexical, RRF). Returns matching chunks."""
-    return await mcp_tools.ask_docs(_tool_context(), query, top_k=topK)
+    async with tool_context() as ctx:
+        return await mcp_tools.ask_docs(ctx, query, top_k=topK)
 
 
 @mcp.tool
 async def update_profile(fields: dict[str, object]) -> dict[str, object]:
     """Propose a profile update as a Java approval (UPDATE_PROFILE). Never writes directly."""
-    return await mcp_tools.update_profile(_tool_context(), fields)
+    async with tool_context() as ctx:
+        return await mcp_tools.update_profile(ctx, fields)
 
 
 @mcp.tool
 async def draft_application(jobId: str, resumeId: str | None = None) -> dict[str, object]:
     """Draft an application grounded in resume + job + profile, proposed as a Java approval (DRAFT_APPLICATION)."""
-    return await mcp_tools.draft_application(_tool_context(), jobId, resumeId)
+    async with tool_context() as ctx:
+        return await mcp_tools.draft_application(ctx, jobId, resumeId)
 
 
 @mcp.tool
 async def apply_to_job(jobId: str, resumeId: str | None = None) -> dict[str, object]:
     """Propose a job application as a Java approval (APPLY_JOB). Never applies directly."""
-    return await mcp_tools.apply_to_job(_tool_context(), jobId, resumeId)
+    async with tool_context() as ctx:
+        return await mcp_tools.apply_to_job(ctx, jobId, resumeId)
 
 
 def create_app():  # type: ignore[no-untyped-def]

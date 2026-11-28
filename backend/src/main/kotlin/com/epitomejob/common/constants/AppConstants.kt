@@ -27,6 +27,7 @@ object AppConstants {
     const val CLAIM_EMAIL = "email"
     const val CLAIM_ROLE = "role"
     const val CLAIM_TYPE = "type"
+    const val TOKEN_TYPE_ACCESS = "access"
     const val TOKEN_TYPE_REFRESH = "refresh"
     const val ROLE_PREFIX = "ROLE_"
     const val MIN_JWT_SECRET_LENGTH = 32
@@ -44,7 +45,9 @@ object AppConstants {
     const val STATUS_PENDING = "PENDING"
     const val STATUS_APPROVED = "APPROVED"
     const val STATUS_REJECTED = "REJECTED"
-    /** Apply-flow action (W2 contract §6): documentation only — the backend never executes it. */
+    /** Apply-flow action (W2 contract §6): the backend executes it on approval —
+        ApprovalService flips the tracker entry to APPLIED in the same transaction
+        as the status change (F6), so the update survives the browser closing. */
     const val ACTION_APPLY_JOB = "APPLY_JOB"
     /** Profile-update action (W3 contract §3): executed by the web on approval via PUT /profiles/me. */
     const val ACTION_UPDATE_PROFILE = "UPDATE_PROFILE"
@@ -294,6 +297,7 @@ object AppConstants {
     const val INVALID_CREDENTIALS = "Invalid credentials"
     const val INVALID_REFRESH_TOKEN = "Invalid refresh token"
     const val APPROVAL_NOT_FOUND = "Approval not found"
+    const val INVALID_APPROVAL_PAYLOAD = "Approval payload is not valid JSON"
     const val NOTIFICATION_NOT_FOUND = "Notification not found"
     const val APPROVAL_EXPIRED = "Approval expired — please re-propose"
     const val NO_FILE_UPLOADED = "No file uploaded"
