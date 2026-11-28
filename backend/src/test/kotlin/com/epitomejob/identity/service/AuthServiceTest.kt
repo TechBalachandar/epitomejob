@@ -171,7 +171,6 @@ class AuthServiceTest {
     )
     Mockito.`when`(refreshTokens.findByTokenHash(HashUtil.sha256("old")))
       .thenReturn(Optional.of(revoked))
-    Mockito.`when`(jwt.extractUserId("old")).thenReturn(USER_ID)
     Mockito.`when`(refreshTokens.findByUserIdAndRevokedFalse(USER_ID)).thenReturn(listOf(live))
 
     val ex = assertThrows(ResponseStatusException::class.java) { service().refresh("old") }
@@ -188,7 +187,6 @@ class AuthServiceTest {
     )
     Mockito.`when`(refreshTokens.findByTokenHash(HashUtil.sha256("stale")))
       .thenReturn(Optional.of(expired))
-    Mockito.`when`(jwt.extractUserId("stale")).thenThrow(RuntimeException("unparseable"))
 
     val ex = assertThrows(ResponseStatusException::class.java) { service().refresh("stale") }
 

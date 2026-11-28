@@ -59,18 +59,26 @@ class AuthService(
   @Transactional
   fun refresh(refreshToken: String): AuthResult {
     val hash = HashUtil.sha256(refreshToken)
-    val stored = refreshTokens.findByTokenHash(hash)
-      .filter { !it.revoked && it.expiresAt.isAfter(Instant.now()) }
-      .orElseThrow {
-        // Reuse of a revoked/expired token: possible theft — revoke everything for that user.
-        try {
-          val userId = jwt.extractUserId(refreshToken)
-          refreshTokens.findByUserIdAndRevokedFalse(userId).forEach { it.revoked = true }
-        } catch (_: Exception) {
-          // Unparseable token: nothing to revoke, still unauthorized.
-        }
-        ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_REFRESH_TOKEN)
-      }
+    // A hash that is not in the DB at all (stale cookie, a token from a
+    // wiped DB, a token this backend never issued) is NOT a replay — just
+    // 401. It must not nuke the user's live tokens: that is what turned a
+    // single stale refresh into a permanent lockout (page refresh -> login).
+    val stored = refreshTokens.findByTokenHash(hash).orElseThrow {
+      ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_REFRESH_TOKEN)
+    }
+    if (stored.revoked) {
+      // The token was already rotated and is being presented again: a
+      // genuine replay, possible theft — revoke every live token for this
+      // user, then 401. The userId comes from the stored row, not from
+      // parsing the JWT, so a forged token cannot pick the victim.
+      refreshTokens.findByUserIdAndRevokedFalse(stored.userId).forEach { it.revoked = true }
+      throw ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_REFRESH_TOKEN)
+    }
+    if (!stored.expiresAt.isAfter(Instant.now())) {
+      // Expired (not a replay): just 401. The user's live tokens stay
+      // usable, so an expired cookie never kills the session outright.
+      throw ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_REFRESH_TOKEN)
+    }
     stored.revoked = true // rotation: old token dies, new pair is issued
     val user = users.findById(stored.userId)
       .orElseThrow {
