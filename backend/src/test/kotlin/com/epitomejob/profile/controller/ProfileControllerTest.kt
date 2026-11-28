@@ -104,7 +104,7 @@ class ProfileControllerTest {
     whenever(service.upsertMe(any())).thenAnswer { inv ->
       val req: ProfileUpdateRequest = inv.getArgument(0)
       ProfileResponse(
-        UUID.randomUUID(), USER_ID, "Java Developer", null,
+        UUID.randomUUID(), USER_ID, "Test User", "Java Developer", null,
         "Reston, VA", "REMOTE", null, null, req.currency ?: AppConstants.Profile.DEFAULT_CURRENCY, req.visibility ?: AppConstants.Profile.DEFAULT_VISIBILITY,
         req.skills ?: listOf(), req.h1bClockStartDate, 60, Instant.now(), Instant.now(),
         req.linkedinUrl, req.workAuthorization
@@ -218,7 +218,7 @@ class ProfileControllerTest {
     whenever(service.upsertMe(any())).thenAnswer { inv ->
       val req: ProfileUpdateRequest = inv.getArgument(0)
       ProfileResponse(
-        UUID.randomUUID(), USER_ID, "Java Developer", null,
+        UUID.randomUUID(), USER_ID, "Test User", "Java Developer", null,
         "Reston, VA", "REMOTE", null, null, req.currency ?: AppConstants.Profile.DEFAULT_CURRENCY, req.visibility ?: AppConstants.Profile.DEFAULT_VISIBILITY,
         req.skills ?: listOf(), req.h1bClockStartDate, 60, Instant.now(), Instant.now(),
         req.linkedinUrl, req.workAuthorization
