@@ -3,6 +3,7 @@ package com.epitomejob.profile.service
 import com.epitomejob.common.constants.AppConstants
 import com.epitomejob.common.util.SecurityUtil
 import com.epitomejob.identity.repository.UserRepository
+import com.epitomejob.matching.service.MatchScoreCache
 import com.epitomejob.profile.dto.ProfileResponse
 import com.epitomejob.profile.dto.ProfileUpdateRequest
 import com.epitomejob.profile.model.Profile
@@ -15,7 +16,11 @@ import org.springframework.web.server.ResponseStatusException
 @Service
 class ProfileService(
   private val profiles: ProfileRepository,
-  private val users: UserRepository
+  private val users: UserRepository,
+  // Nullable so the cache can stay off (tests, or a deployment without
+  // Redis). A profile edit changes the match inputs, so it must evict
+  // the user's cached match scores (System Design p.2).
+  private val matchCache: MatchScoreCache? = null
 ) {
 
   /**
@@ -78,7 +83,11 @@ class ProfileService(
     if (incoming.workAuthorization != null) profile.workAuthorization = incoming.workAuthorization
     profile.completeness = profile.computeCompleteness()
     profile.touch()
-    return ProfileResponse.from(profiles.save(profile), fullNameFor(userId))
+    val saved = profiles.save(profile)
+    // The profile feeds the match scores: drop the user's cached lists
+    // so the next /matching call recomputes from the new inputs.
+    matchCache?.evictForUser(userId)
+    return ProfileResponse.from(saved, fullNameFor(userId))
   }
 
   @Transactional(readOnly = true)

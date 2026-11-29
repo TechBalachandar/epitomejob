@@ -184,6 +184,15 @@ services:
       MINIO_ENDPOINT: http://rustfs:9000
       MINIO_ACCESS_KEY: minioadmin
       MINIO_SECRET_KEY: minioadmin-dev
+      # Public (browser-reachable) storage endpoint for presigned download
+      # URLs (System Design p.2). The internal endpoint above is a
+      # Docker-network name the browser cannot resolve; presigned URLs
+      # are minted against this one instead.
+      MINIO_PUBLIC_ENDPOINT: http://localhost:9000
+      # Redis (System Design p.2): job-search + match-score cache. Same
+      # shared Redis the gateway uses for rate limiting.
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
       AGENT_BRAIN_URL: http://agent-brain:8000
       BILLING_ENABLED: ${BILLING_ENABLED:-false}
       BILLING_PROVIDER: ${BILLING_PROVIDER:-stripe}
@@ -204,6 +213,8 @@ services:
       postgres:
         condition: service_healthy
       rustfs:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]

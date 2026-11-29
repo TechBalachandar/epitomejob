@@ -35,12 +35,21 @@ import java.util.UUID
 class MatchingService(
   private val jobs: JobRepository,
   private val profiles: ProfileRepository,
-  private val resumes: ResumeRepository
+  private val resumes: ResumeRepository,
+  // Nullable so the cache can stay off (tests, or a deployment without
+  // Redis): matchesForMe() then behaves exactly as before this change.
+  private val matchCache: MatchScoreCache? = null
 ) {
 
   @Transactional(readOnly = true)
   fun matchesForMe(resumeId: UUID?): List<MatchDto> {
     val userId = SecurityUtil.currentUserId()
+    val loader = { computeMatches(userId, resumeId) }
+    return matchCache?.matchesForMe(userId, resumeId, loader) ?: loader()
+  }
+
+  /** Full recompute. Uncached path — also the cache loader. */
+  private fun computeMatches(userId: UUID, resumeId: UUID?): List<MatchDto> {
     val candidate = loadCandidate(userId, resumeId)
     return jobs.findAll()
       .map { score(it, candidate) }

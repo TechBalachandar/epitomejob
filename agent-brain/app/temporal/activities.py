@@ -18,6 +18,7 @@ import logging
 from typing import Any
 
 from temporalio import activity
+from temporalio.exceptions import ApplicationError
 
 from app.config import settings
 from app.graph.supervisor import CoachDeps, run_coach
@@ -32,10 +33,17 @@ logger = logging.getLogger(__name__)
 
 def _resolve_token(vault_id: str) -> str:
     """Look the caller's token up in the vault. Raises when the entry is
-    missing or expired (e.g. the workflow outlived the 15-minute TTL)."""
+    missing or expired (e.g. the workflow outlived the 15-minute TTL).
+    That failure is permanent — a retry cannot bring the entry back — so
+    it is a non-retryable ApplicationError (type TokenVaultExpired, also
+    listed in the workflow's retry policy in workflows.py)."""
     token = get_vault().get(vault_id)
     if not token:
-        raise RuntimeError("token vault entry missing or expired")
+        raise ApplicationError(
+            "token vault entry missing or expired",
+            type="TokenVaultExpired",
+            non_retryable=True,
+        )
     return token
 
 

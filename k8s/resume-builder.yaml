@@ -18,7 +18,7 @@ metadata:
     app.kubernetes.io/name: epitomejob
     app.kubernetes.io/component: resume-builder
 spec:
-  replicas: 1
+  replicas: 2  # System Design §10 scale-out: stateless, safe to run twice
   selector:
     matchLabels:
       app: resume-builder

@@ -16,6 +16,14 @@ spring:
     url: jdbc:postgresql://localhost:5432/epitomejob
     username: epitomejob
     password: epitomejob-dev
+  data:
+    # Redis (System Design p.2): the job-search + match-score cache.
+    # Host defaults to localhost for manual dev; compose sets
+    # REDIS_HOST=redis. Same shared Redis the gateway uses for rate
+    # limiting — the cache holds only disposable derived data.
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   jpa:
     open-in-view: false
     hibernate:
@@ -48,6 +56,11 @@ app:
     access-key: ${MINIO_ACCESS_KEY:minioadmin}
     secret-key: ${MINIO_SECRET_KEY:minioadmin-dev}
     bucket: ${MINIO_BUCKET:resumes}
+    # Browser-reachable endpoint used ONLY for presigned download URLs
+    # (System Design p.2). Defaults to the endpoint above; compose sets
+    # it to http://localhost:9000 because the internal endpoint is a
+    # Docker-network name (rustfs) the browser cannot resolve.
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:${MINIO_ENDPOINT:http://localhost:9000}}
   agent-brain:
     url: ${AGENT_BRAIN_URL:http://localhost:8000}
   # Public web origin — Stripe Checkout redirects here after payment.

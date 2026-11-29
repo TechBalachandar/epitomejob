@@ -210,6 +210,27 @@ class RouteConfigTest {
   }
 
   @Test
+  fun retryHasJitterOnEveryRoute() {
+    // System Design p.5: random ±50% jitter on every retry backoff, so a
+    // backend blip does not make every gateway retry at the same instant
+    // (thundering herd). The built-in Retry filter binds
+    // jitter.randomFactor from the yml
+    // (RetryGatewayFilterFactory.JitterConfig, gateway 4.3.x); 0.5 is its
+    // default and the value pinned here — a route that loses its jitter
+    // line must fail this test naming the route.
+    EXPECTED_ROUTES.keys.forEach { id ->
+      val route = routeById(id)
+      val retry = route.filters
+        .firstOrNull { it.name == "Retry" }
+        ?: throw AssertionError("No Retry filter on $id")
+      assertEquals(
+        "0.5", retry.args["jitter.randomFactor"],
+        "$id: Retry must set jitter.randomFactor 0.5; args were ${retry.args}"
+      )
+    }
+  }
+
+  @Test
   fun authIsPublicAndEverythingElseIsSecuredByTheJwtFilter() {
     // The split lives in JwtAuthFilter (a GlobalFilter, not a route filter):
     // /auth/** passes with no token; every other route 401s without one.

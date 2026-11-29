@@ -68,6 +68,11 @@
 
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-jpa</artifactId></dependency>
+    <!-- Redis: shared with the gateway (rate limiting). Holds ONLY
+         disposable derived data — job-search pages and match scores
+         (System Design p.2). A Redis outage must degrade to "compute
+         every time", never to a failed request; see RedisJsonCache. -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-redis</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
@@ -163,6 +168,26 @@
           <version>${kotlin.version}</version>
         </dependency>
       </dependencies>
+    </plugin>
+    <!-- Surefire (unit tests, *Test) runs in the test phase. Failsafe
+         (integration tests, *IT) runs in verify — only now wired up
+         (2026-11-28, System Design p.3): before this, the three *IT
+         classes never ran under `mvn verify` at all, so the
+         EXPLAIN-based index check in ExplainHotQueriesIT would have
+         been dead code. ITs need Docker (Testcontainers); run
+         `mvn verify -DskipITs` on a machine without it. -->
+    <plugin>
+      <groupId>org.apache.maven.plugins</groupId>
+      <artifactId>maven-failsafe-plugin</artifactId>
+      <version>3.5.2</version>
+      <executions>
+        <execution>
+          <goals>
+            <goal>integration-test</goal>
+            <goal>verify</goal>
+          </goals>
+        </execution>
+      </executions>
     </plugin>
     <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>
     <plugin>

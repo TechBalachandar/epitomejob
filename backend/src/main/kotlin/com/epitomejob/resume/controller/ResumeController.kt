@@ -5,6 +5,7 @@ import com.epitomejob.resume.dto.ResumeResponse
 import com.epitomejob.resume.dto.ResumeTextResponse
 import com.epitomejob.resume.service.ResumeService
 import jakarta.validation.Valid
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -48,5 +49,19 @@ class ResumeController(private val service: ResumeService) {
   @GetMapping("/{id}/text")
   fun getText(@PathVariable id: UUID): ResumeTextResponse {
     return ResumeTextResponse.from(service.getParsedText(id))
+  }
+
+  /**
+   * Direct download (System Design p.2). 302 to a 15-minute presigned
+   * storage URL — the backend never streams file bytes. The URL is
+   * minted only after the ownership check in [ResumeService.downloadUrl],
+   * so a user cannot mint a download link for someone else's resume.
+   */
+  @GetMapping("/{id}/download")
+  fun download(@PathVariable id: UUID): ResponseEntity<Void> {
+    val url = service.downloadUrl(id)
+    return ResponseEntity.status(HttpStatus.FOUND)
+      .header(HttpHeaders.LOCATION, url)
+      .build()
   }
 }

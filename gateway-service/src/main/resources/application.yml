@@ -45,6 +45,17 @@
 # separately). The coach route additionally runs ThreadPoolBulkhead before
 # Retry so LLM work sits on its own pool.
 #
+# Retry jitter (System Design p.5, 2026-11-28): every Retry also sets
+# jitter randomFactor 0.5, so each backoff delay is randomised ±50%
+# (100ms -> 50-150ms, 200ms -> 100-300ms, ...). Without it, a backend
+# blip makes every gateway instance retry at the same instants and the
+# retries themselves become the thundering herd. The built-in Retry
+# filter already supports jitter (RetryGatewayFilterFactory.JitterConfig,
+# gateway 4.3.x) — no custom filter is needed, and the built-in one also
+# disposes the failed response connection before the next attempt
+# (ServerWebExchangeUtils.reset), which a hand-rolled filter would have
+# to replicate.
+#
 # DISCOVERY: every uri is lb://<eureka-service-name> — no host is hardcoded,
 # except /mcp/**, which is a static http:// URI (see above).
 # INTEGRATION NOTE: the monolith currently registers as "epitomejob"
@@ -86,6 +97,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -110,6 +123,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -134,6 +149,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -158,6 +175,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -182,6 +201,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -206,6 +227,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -230,6 +253,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -262,6 +287,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: coach
@@ -286,6 +313,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -310,6 +339,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -334,6 +365,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -358,6 +391,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: backend
@@ -382,6 +417,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: mcp-service
@@ -406,6 +443,8 @@ spring:
                       maxBackoff: 1000ms
                       factor: 2
                       basedOnPreviousValue: true
+                    jitter:
+                      randomFactor: 0.5
                 - name: CircuitBreaker
                   args:
                     name: resume-builder

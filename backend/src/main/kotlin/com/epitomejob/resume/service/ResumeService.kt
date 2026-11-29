@@ -3,6 +3,7 @@ package com.epitomejob.resume.service
 import com.epitomejob.common.constants.AppConstants
 import com.epitomejob.common.exception.ResumeNotReadyException
 import com.epitomejob.common.util.SecurityUtil
+import com.epitomejob.matching.service.MatchScoreCache
 import com.epitomejob.resume.model.Resume
 import com.epitomejob.resume.repository.ResumeRepository
 import org.apache.pdfbox.Loader
@@ -19,7 +20,14 @@ import java.io.ByteArrayInputStream
 import java.util.UUID
 
 @Service
-class ResumeService(private val resumes: ResumeRepository, private val blob: BlobStorageService) {
+class ResumeService(
+  private val resumes: ResumeRepository,
+  private val blob: BlobStorageService,
+  // Nullable so the cache can stay off (tests, or a deployment without
+  // Redis). An upload changes the match inputs, so it must evict the
+  // user's cached match scores (System Design p.2).
+  private val matchCache: MatchScoreCache? = null
+) {
 
   /** Upload without a label (kept so existing callers/tests are unchanged). */
   @Transactional
@@ -82,7 +90,11 @@ class ResumeService(private val resumes: ResumeRepository, private val blob: Blo
     } catch (e: Exception) {
       resume.status = AppConstants.Resume.STATUS_FAILED // file is kept; the user can re-upload
     }
-    return resumes.save(resume)
+    val saved = resumes.save(resume)
+    // The resume feeds the match scores: drop the user's cached lists so
+    // the next /matching call recomputes from the new inputs.
+    matchCache?.evictForUser(userId)
+    return saved
   }
 
   /**
@@ -122,6 +134,22 @@ class ResumeService(private val resumes: ResumeRepository, private val blob: Blo
   @Transactional(readOnly = true)
   fun listMine(): List<Resume> {
     return resumes.findByUserIdOrderByCreatedAtDesc(SecurityUtil.currentUserId())
+  }
+
+  /**
+   * A time-limited direct-download URL for the caller's resume
+   * (System Design p.2). Owner-only, like getParsedText: a missing
+   * resume or one belonging to someone else is a 404. The backend never
+   * streams the file — the browser follows the URL to storage directly.
+   */
+  @Transactional(readOnly = true)
+  fun downloadUrl(id: UUID): String {
+    val resume = resumes.findById(id)
+      .filter { it.userId == SecurityUtil.currentUserId() }
+      .orElseThrow {
+        ResponseStatusException(HttpStatus.NOT_FOUND, AppConstants.Errors.RESUME_NOT_FOUND)
+      }
+    return blob.presignedGetUrl(resume.blobPath)
   }
 
   /**

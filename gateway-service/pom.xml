@@ -80,10 +80,13 @@
     </dependency>
 
     <!-- Reactive gateway. NOTE: never add spring-boot-starter-web here —
-         the gateway is WebFlux/Netty only; the servlet starter breaks it. -->
+         the gateway is WebFlux/Netty only; the servlet starter breaks it.
+         spring-cloud-starter-gateway is deprecated since Spring Cloud 2025.0
+         and removed in the next major release; the -server-webflux starter
+         is the same WebFlux gateway under its new name. -->
     <dependency>
       <groupId>org.springframework.cloud</groupId>
-      <artifactId>spring-cloud-starter-gateway</artifactId>
+      <artifactId>spring-cloud-starter-gateway-server-webflux</artifactId>
     </dependency>
     <!-- Load balancing for lb:// URIs (also pulled in by the gateway starter;
          declared explicitly so the dependency is visible). -->

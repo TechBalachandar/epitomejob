@@ -117,6 +117,10 @@ Android (Kotlin/Compose, MVVM) + Web + Recruiter Portal → Spring Cloud Gateway
 - Async work (parsing, embedding, notifications) is never in the user-facing request path — it runs on Kafka, with retries and a dead-letter queue.
 - **v1 targets (honest, not marketing):** 1,000 users, 10k resumes, 100k jobs indexed, p95 match < 2s (cached) / < 8s (cold). Scale numbers are revisited after v1 traffic, not guessed now.
 
+**Measured today (2026-11-28, single user, local compose — the baseline everything is judged against):** gateway rate limit 10 req/s per user (burst 20); backend peak ~50 TPS on the load test; coach p95 ~30s (Ollama-bound, not network-bound); Adzuna live feed capped at 100 calls/day by the free tier. Real traffic is < 1 req/s — one user, one browser. Every number above is a ceiling the system has already demonstrated, not a forecast.
+
+**Scale-out trigger (when to add the second replica — not before):** sustained load above 10 req/s, or the first real multi-user traffic, whichever comes first. At that point the gateway, backend, agent-brain, resume-builder and web go to `replicas: 2` (k8s manifests already carry that — see §12); stateful services (Postgres, Redis, Kafka, Temporal, RustFS, Eureka) stay at 1 until their own trigger fires. Above 100 req/s sustained, add HPA on CPU + gateway queue depth. Above 1,000 req/s sustained, or 100k users, revisit sharding and read replicas — see §13, "Sharding". Do not scale on a forecast: the trigger is measured load, and the measurement is gateway request rate + backend p95 latency.
+
 ## 11. Observability
 OpenTelemetry traces (one trace id from phone → gateway → agent → MCP → DB), Micrometer metrics + Grafana dashboards, structured logs with trace id, LangSmith for AI evals and prompt traces. Alert on: match latency, approval backlog age, eval score drop, and payment failures.
 
@@ -137,6 +141,21 @@ OpenTelemetry traces (one trace id from phone → gateway → agent → MCP → 
 | Approval gate on writes | Trust + safety; the product's differentiator | Extra tap for the user — keep it to consequential actions only |
 | Local-first Ollama, cloud opt-in | Free, private, fast to iterate | Local models are weaker — evals must catch that gap |
 | Postgres per service | Clean ownership, independent scaling | Cross-service queries need events/APIs, not joins |
+
+### Consistency, CAP, and failure handling — decisions (added 2026-11-28)
+
+These were implicit in the code before this date. They are written down here so the next person to touch caching, retries, or the database does not have to reverse-engineer them.
+
+| Decision | What it means in this system | Why |
+|---|---|---|
+| **Read-your-writes for per-user data** | After a profile edit or resume upload, the next match call recomputes — the match cache is keyed per user and evicted on write (`delete-on-write`), so a user always sees the effect of their own edit. | A user who just fixed their resume and sees the old match score will not trust the product. |
+| **Eventual consistency (≤ 15 min) for shared catalog data** | Job search results are cached for 15 minutes with TTL expiry only — no invalidation. A newly indexed job can take up to 15 minutes to appear in search. | Jobs are written by the admin/seed pipeline, not by the searching user, so no one is waiting on their own write. Invalidation would cost a cross-service fan-out for a staleness nobody notices. |
+| **CAP: Postgres is CP, Redis is AP** | Money, identity, approvals and the token vault live in Postgres transactions — consistency over availability; if Postgres is down, writes fail loudly rather than silently diverging. Redis is a cache, not a source of truth — if it is down or stale, the system recomputes (fail-open) and stays up. | A lost approval or a double charge is worse than a slow page. A stale job list is not. |
+| **No sharding in v1** | One Postgres primary. Sharding trigger: > 100k users, > 1M resumes, or sustained write throughput > 500 TPS. Shard key when it happens: `user_id` — every hot query is per-user; cross-user queries are admin-only. | Sharding before the trigger is pure cost: distributed transactions, rebalancing, and a second failure mode for a single-user system. |
+| **Cache invalidation: delete-on-write + TTL** | Match scores: evicted on profile/resume writes. Job search: TTL only. Both caches use jittered TTLs (±10%) and a 30-second refill lock so a cold cache does not stampede the backend. | Delete-on-write is exact where the writer and the reader are the same user; TTL is sufficient where they are not. |
+| **Idempotency-Key on creation POSTs** | A client-supplied `Idempotency-Key` header makes a creation request safe to retry: the first response (2xx–4xx) is stored and replayed, a concurrent duplicate gets 409, and 5xx responses are never stored. | Mobile clients retry on flaky networks; without this, a retried resume upload or tracker entry creates a duplicate. |
+| **Retries: gateway for GETs, Temporal for workflows, never blind** | Gateway retries GETs on 5xx only, 3 attempts, with jitter (randomFactor 0.5). Temporal activities retry with 1s → 30s cap, 3 attempts; permanent failures (expired token vault entry, invalid token) never retry. POSTs are never retried at the gateway — they are not idempotent without an Idempotency-Key. | A retry that duplicates a write is worse than a failed request. A retry that cannot succeed (bad token, expired vault entry) is pure load. |
+| **Backups: RPO 24h, RTO ~1h, manual** | Daily `pg_dump -Fc` via `scripts/backup-postgres.sh`, 7-day retention, verified readable on write. Restore is manual (commands in the script header) — about an hour including stopping writers. Redis and RustFS are not backed up: the cache is disposable, blobs are re-uploadable. | At this scale a replica costs more than it saves; a tested daily dump is the right trade. Revisit when a second user depends on the system. |
 
 ## 14. HLD vs LLD — what comes next
 HLD (this document) answers *what* the system is and *why* it is shaped this way. LLD answers *how* each service is built: classes, API JSON, table schemas, sequences, and test cases. Do not start LLD for all 14 services at once — do it per service, in build order, as that service is built.

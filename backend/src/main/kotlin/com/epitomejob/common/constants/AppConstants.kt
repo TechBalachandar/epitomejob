@@ -328,6 +328,9 @@ object AppConstants {
     const val RESUME_NOT_FOUND = "Resume not found"
     const val RESUME_NOT_READY_CODE = "RESUME_NOT_READY"
     const val RESUME_NOT_READY = "Resume text is not ready yet"
+    const val IDEMPOTENCY_IN_FLIGHT_CODE = "IDEMPOTENCY_IN_FLIGHT"
+    const val IDEMPOTENCY_IN_FLIGHT =
+      "A request with this Idempotency-Key is already in progress"
     const val BILLING_NOT_ENABLED = "Billing is not enabled"
     const val PLAN_NOT_FOUND = "Plan not found"
     const val ALREADY_ENTITLED_CODE = "ALREADY_ENTITLED"

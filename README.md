@@ -156,6 +156,25 @@ stays on the host. Bring a stopped service back with
 - **Full page reload returns to `/login`** — known limit: the access token
   lives in memory only and the refresh cookie does not restore the session yet.
 
+### Backups
+
+Postgres is the only copy of user data (users, jobs, tracker, approvals,
+billing, the token vault, RAG vectors). The volume survives `docker
+compose down`, but `down -v` deletes it — and there is no replica.
+
+- **Back up:** `./scripts/backup-postgres.sh` (from the repo root).
+  Writes a timestamped `pg_dump -Fc` archive to `backups/`, verifies it
+  is readable (`pg_restore -l`), and prunes dumps older than 7 days.
+  Run it before any destructive compose operation, and on a schedule
+  (daily is enough at this scale — a dump takes seconds).
+- **Restore:** stop the services that write to the DB, drop + recreate
+  the database, `pg_restore` the archive (full commands are in the
+  script's header comment — read them before running).
+- **What is NOT backed up:** Redis (disposable cache — job pages,
+  match scores), the RustFS resume blobs (re-uploadable from the
+  user's files), Kafka topics (no consumer yet). If resume blobs ever
+  need restoring, back up the `rustfs-data` volume too.
+
 ## Rules
 
 - **Cake rule:** every phase ends with a working app; a phase is Done only when its gate passes.

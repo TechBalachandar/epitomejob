@@ -24,6 +24,7 @@ dist/
 
 # Local data
 data/
+backups/
 *.mv.db
 *.trace.db
 
