@@ -133,6 +133,25 @@ async def test_copilot_five_options_accepted() -> None:
     assert len(result["options"]) == 5  # type: ignore[arg-type]
 
 
+async def test_copilot_cover_letter_accepts_two_options() -> None:
+    """Cover letters ask for 2 options (web prompt) — the validator must
+    accept 2 for cover_letter, while other sections still need 3-5."""
+    llm = FakeCopilotLLM([_valid_reply(2)])
+    result = await run_copilot("cover_letter", "Write a cover letter for this job.", JD, RESUME_STATE, llm)  # type: ignore[arg-type]
+    assert result["action_type"] == "PRESENT_OPTIONS"
+    assert len(result["options"]) == 2  # type: ignore[arg-type]
+    assert result["active_section"] == "cover_letter"
+
+
+async def test_copilot_other_sections_still_require_three_options() -> None:
+    """Two options are still invalid for non-cover-letter sections."""
+    llm = FakeCopilotLLM([_valid_reply(2), _valid_reply(2)])
+    result = await run_copilot("experience_item_2", "Led Spring Boot migration.", JD, RESUME_STATE, llm)  # type: ignore[arg-type]
+    assert result == safe_fallback("experience_item_2")
+    assert result["action_type"] == "REQUEST_METRICS"
+    assert result["options"] == []  # type: ignore[comparison-overlap]
+
+
 async def test_copilot_filters_ats_keywords_not_in_jd() -> None:
     llm = FakeCopilotLLM([_valid_reply(3, keywords=["Spring Boot", "Go", "Rust"])])
     result = await run_copilot("skills", "Java, Spring Boot.", JD, RESUME_STATE, llm)  # type: ignore[arg-type]

@@ -190,7 +190,10 @@ def _validate_and_normalize(
     if any(o is None for o in options):
         return None
     options = [o for o in options if o is not None]
-    if action_type == "PRESENT_OPTIONS" and not 3 <= len(options) <= 5:
+    # Cover letters ask for 2 options (web prompt: speed on CPU-only Mac),
+    # so the floor is 2 for cover_letter and 3 for every other section.
+    min_options = 2 if active_section == "cover_letter" else 3
+    if action_type == "PRESENT_OPTIONS" and not min_options <= len(options) <= 5:
         return None
     if action_type == "APPLY_SELECTION" and not 1 <= len(options) <= 5:
         return None
