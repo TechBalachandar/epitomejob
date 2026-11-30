@@ -27,14 +27,14 @@ class TraceIdFilterTest {
     val response = MockHttpServletResponse()
     val chain = mock(FilterChain::class.java)
     doAnswer { inv ->
-      assertEquals("trace-123", MDC.get("traceId"))
+      assertEquals("trace-123", MDC.get("requestId"))
       null
     }.`when`(chain).doFilter(request, response)
 
     filter.doFilter(request, response, chain)
 
     assertEquals("trace-123", response.getHeader("X-Request-Id"))
-    assertNull(MDC.get("traceId"), "MDC must be cleared after the request")
+    assertNull(MDC.get("requestId"), "MDC must be cleared after the request")
   }
 
   @Test
@@ -53,7 +53,7 @@ class TraceIdFilterTest {
       ),
       "generated id must be a UUID, was: $generated",
     )
-    assertNull(MDC.get("traceId"))
+    assertNull(MDC.get("requestId"))
   }
 
   @Test

@@ -24,7 +24,7 @@ object AppConstants {
   /** HTTP / tracing — values in [HttpConstants]. */
   object Http {
     const val REQUEST_ID_HEADER = HttpConstants.REQUEST_ID_HEADER
-    const val TRACE_ID_MDC_KEY = HttpConstants.TRACE_ID_MDC_KEY
+    const val REQUEST_ID_MDC_KEY = HttpConstants.REQUEST_ID_MDC_KEY
     const val AUTHORIZATION_HEADER = HttpConstants.AUTHORIZATION_HEADER
     const val BEARER_PREFIX = HttpConstants.BEARER_PREFIX
   }

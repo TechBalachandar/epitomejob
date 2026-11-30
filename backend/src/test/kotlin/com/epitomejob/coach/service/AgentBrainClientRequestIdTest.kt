@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Gate 3 correlation: AgentBrainClient forwards the inbound request's
- * X-Request-Id (TraceIdFilter put it in the MDC as `traceId`) to the
+ * X-Request-Id (TraceIdFilter put it in the MDC as `requestId`) to the
  * agent-brain, so the id is the same end to end. The client reads the
  * MDC itself — its 3-arg signature is unchanged, so CoachService
  * callers and their mocks are unaffected.
@@ -50,7 +50,7 @@ class AgentBrainClientRequestIdTest {
   }
 
   @Test
-  fun chatForwardsMdcTraceIdAsRequestIdHeader() {
+  fun chatForwardsMdcRequestIdAsRequestIdHeader() {
     val seenRequestId = AtomicReference<String?>()
     start()
     server.createContext("/chat") { exchange ->
@@ -61,7 +61,7 @@ class AgentBrainClientRequestIdTest {
       exchange.sendResponseHeaders(200, bytes.size.toLong())
       exchange.responseBody.use { out -> out.write(bytes) }
     }
-    MDC.put("traceId", "trace-abc-123")
+    MDC.put("requestId", "trace-abc-123")
 
     val response = client.chat("find me a job", USER_ID, "Bearer <redacted>")
 
@@ -70,7 +70,7 @@ class AgentBrainClientRequestIdTest {
   }
 
   @Test
-  fun chatOmitsRequestIdHeaderWhenNoMdcTraceId() {
+  fun chatOmitsRequestIdHeaderWhenNoMdcRequestId() {
     val seenRequestId = AtomicReference<String?>()
     start()
     server.createContext("/chat") { exchange ->
@@ -90,7 +90,7 @@ class AgentBrainClientRequestIdTest {
   }
 
   @Test
-  fun chatOmitsRequestIdHeaderWhenMdcTraceIdIsBlank() {
+  fun chatOmitsRequestIdHeaderWhenMdcRequestIdIsBlank() {
     val seenRequestId = AtomicReference<String?>()
     start()
     server.createContext("/chat") { exchange ->
@@ -101,7 +101,7 @@ class AgentBrainClientRequestIdTest {
       exchange.sendResponseHeaders(200, bytes.size.toLong())
       exchange.responseBody.use { out -> out.write(bytes) }
     }
-    MDC.put("traceId", "   ")
+    MDC.put("requestId", "   ")
 
     val response = client.chat("hi", USER_ID, "Bearer <redacted>")
 

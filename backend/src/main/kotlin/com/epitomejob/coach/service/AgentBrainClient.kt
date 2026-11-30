@@ -33,7 +33,7 @@ class AgentBrainClient(
       // Gate 3 correlation: forward the inbound request's X-Request-Id so
       // agent-brain logs + its Temporal workflow id carry the same id end
       // to end (gateway -> backend -> agent-brain). TraceIdFilter put the
-      // id in the MDC as `traceId`, generating a UUID when the client sent
+      // id in the MDC as `requestId`, generating a UUID when the client sent
       // none — so a value is present on every real request. No MDC value
       // (this client used outside a request, e.g. in a test) means no
       // header, and agent-brain generates one. The signature is unchanged
@@ -45,7 +45,7 @@ class AgentBrainClient(
           .uri(AppConstants.Coach.CHAT_PATH)
           .header(AppConstants.Http.AUTHORIZATION_HEADER, authorization)
       MDC
-        .get(AppConstants.Http.TRACE_ID_MDC_KEY)
+        .get(AppConstants.Http.REQUEST_ID_MDC_KEY)
         ?.takeIf { it.isNotBlank() }
         ?.let { request.header(AppConstants.Http.REQUEST_ID_HEADER, it) }
       val response =

@@ -13,7 +13,7 @@ import java.util.UUID
 
 /**
  * Request tracing. Propagates an incoming `X-Request-Id` or generates
- * one, puts it in the MDC as `traceId` (so the exception handler and
+ * one, puts it in the MDC as `requestId` (so the exception handler and
  * every log line can carry it), and echoes it on the response.
  * Runs first so the whole request — including security — is traced.
  *
@@ -33,7 +33,7 @@ class TraceIdFilter : OncePerRequestFilter() {
     if (traceId.isNullOrBlank()) {
       traceId = UUID.randomUUID().toString()
     }
-    MDC.put(AppConstants.Http.TRACE_ID_MDC_KEY, traceId)
+    MDC.put(AppConstants.Http.REQUEST_ID_MDC_KEY, traceId)
     response.setHeader(AppConstants.Http.REQUEST_ID_HEADER, traceId)
     try {
       chain.doFilter(request, response)

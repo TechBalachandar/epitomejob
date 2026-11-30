@@ -177,7 +177,7 @@ class IdempotencyKeyFilter(
       ApiError(
         code,
         message,
-        MDC.get(AppConstants.Http.TRACE_ID_MDC_KEY),
+        MDC.get(AppConstants.Http.REQUEST_ID_MDC_KEY),
       )
     response.outputStream.write(mapper.writeValueAsBytes(body))
   }

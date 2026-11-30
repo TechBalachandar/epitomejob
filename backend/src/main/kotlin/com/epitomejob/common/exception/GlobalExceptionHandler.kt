@@ -17,7 +17,7 @@ class GlobalExceptionHandler {
   fun handle(ex: ResponseStatusException): ResponseEntity<ApiError> =
     ResponseEntity
       .status(ex.statusCode)
-      .body(ApiError(ex.statusCode.toString(), ex.reason, MDC.get(AppConstants.Http.TRACE_ID_MDC_KEY)))
+      .body(ApiError(ex.statusCode.toString(), ex.reason, MDC.get(AppConstants.Http.REQUEST_ID_MDC_KEY)))
 
   @ExceptionHandler(MethodArgumentNotValidException::class)
   fun handle(ex: MethodArgumentNotValidException): ResponseEntity<ApiError> {
@@ -32,7 +32,7 @@ class GlobalExceptionHandler {
         ApiError(
           AppConstants.Errors.VALIDATION_FAILED_CODE,
           message,
-          MDC.get(AppConstants.Http.TRACE_ID_MDC_KEY),
+          MDC.get(AppConstants.Http.REQUEST_ID_MDC_KEY),
         ),
       )
   }
@@ -51,7 +51,7 @@ class GlobalExceptionHandler {
         ApiError(
           AppConstants.Errors.VALIDATION_FAILED_CODE,
           AppConstants.Errors.VALIDATION_FAILED_CODE,
-          MDC.get(AppConstants.Http.TRACE_ID_MDC_KEY),
+          MDC.get(AppConstants.Http.REQUEST_ID_MDC_KEY),
         ),
       )
   }
@@ -64,7 +64,7 @@ class GlobalExceptionHandler {
         ApiError(
           AppConstants.Errors.AGENT_UNAVAILABLE_CODE,
           ex.message,
-          MDC.get(AppConstants.Http.TRACE_ID_MDC_KEY),
+          MDC.get(AppConstants.Http.REQUEST_ID_MDC_KEY),
         ),
       )
 
@@ -76,7 +76,7 @@ class GlobalExceptionHandler {
         ApiError(
           AppConstants.Errors.RESUME_NOT_READY_CODE,
           ex.message,
-          MDC.get(AppConstants.Http.TRACE_ID_MDC_KEY),
+          MDC.get(AppConstants.Http.REQUEST_ID_MDC_KEY),
         ),
       )
 
@@ -88,7 +88,7 @@ class GlobalExceptionHandler {
         ApiError(
           AppConstants.Errors.ALREADY_ENTITLED_CODE,
           ex.message,
-          MDC.get(AppConstants.Http.TRACE_ID_MDC_KEY),
+          MDC.get(AppConstants.Http.REQUEST_ID_MDC_KEY),
         ),
       )
 
@@ -100,7 +100,7 @@ class GlobalExceptionHandler {
         ApiError(
           AppConstants.Errors.BILLING_NOT_CONFIGURED_CODE,
           ex.message,
-          MDC.get(AppConstants.Http.TRACE_ID_MDC_KEY),
+          MDC.get(AppConstants.Http.REQUEST_ID_MDC_KEY),
         ),
       )
 
@@ -116,7 +116,7 @@ class GlobalExceptionHandler {
         ApiError(
           AppConstants.Errors.INTERNAL_ERROR_CODE,
           AppConstants.Errors.INTERNAL_ERROR_MESSAGE,
-          MDC.get(AppConstants.Http.TRACE_ID_MDC_KEY),
+          MDC.get(AppConstants.Http.REQUEST_ID_MDC_KEY),
         ),
       )
   }

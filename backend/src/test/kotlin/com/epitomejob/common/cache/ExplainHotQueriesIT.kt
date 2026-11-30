@@ -33,7 +33,7 @@ import javax.sql.DataSource
  * pool and closed right after), so it cannot leak into other tests.
  */
 @Testcontainers
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 class ExplainHotQueriesIT {
   companion object {
     @Container

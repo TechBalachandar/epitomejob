@@ -10,7 +10,7 @@ package com.epitomejob.common.constants
  */
 object HttpConstants {
   const val REQUEST_ID_HEADER = "X-Request-Id"
-  const val TRACE_ID_MDC_KEY = "traceId"
+  const val REQUEST_ID_MDC_KEY = "requestId"
   const val AUTHORIZATION_HEADER = "Authorization"
   const val BEARER_PREFIX = "Bearer "
 }
