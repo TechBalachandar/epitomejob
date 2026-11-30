@@ -177,10 +177,13 @@ def test_rag_index_accepts_known_job(monkeypatch) -> None:  # type: ignore[no-un
 
 def test_rag_query_empty_chunks_when_ollama_down(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     class _FakeJavaClient:
+        calls: list[str] = []
+
         def __init__(self, *args, **kwargs):  # type: ignore[no-untyped-def]
             pass
 
         async def list_resumes(self):  # type: ignore[no-untyped-def]
+            _FakeJavaClient.calls.append("list_resumes")
             return []
 
     monkeypatch.setattr(main_mod, "validate_token", _fake_validate)
@@ -189,6 +192,7 @@ def test_rag_query_empty_chunks_when_ollama_down(monkeypatch) -> None:  # type: 
     resp = _client().post("/rag/query", json={"query": "java", "topK": 5}, headers=AUTH)
     assert resp.status_code == 200
     assert resp.json() == {"chunks": []}
+    assert _FakeJavaClient.calls == ["list_resumes"]
 
 
 def test_chat_passes_body_request_id_through(monkeypatch) -> None:  # type: ignore[no-untyped-def]

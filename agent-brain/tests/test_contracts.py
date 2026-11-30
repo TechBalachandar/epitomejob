@@ -323,7 +323,7 @@ def test_backend_agent_brain_chat_contract() -> None:
     """The backend's outbound /chat call and agent-brain's /chat endpoint
     agree: POST /chat, Bearer <redacted> Authorization, {message, userId}
     JSON body — and the backend forwards X-Request-Id from the MDC
-    trace id (TraceIdFilter) so the id survives backend -> agent-brain."""
+    request ID (TraceIdFilter) so the id survives backend -> agent-brain."""
     client_src = AGENT_BRAIN_CLIENT.read_text()
     # ktlint may wrap the chained MDC call across lines; collapse whitespace
     # so the source pins survive formatting.
