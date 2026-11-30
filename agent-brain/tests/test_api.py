@@ -176,7 +176,15 @@ def test_rag_index_accepts_known_job(monkeypatch) -> None:  # type: ignore[no-un
 
 
 def test_rag_query_empty_chunks_when_ollama_down(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    class _FakeJavaClient:
+        def __init__(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+            pass
+
+        async def list_resumes(self):  # type: ignore[no-untyped-def]
+            return []
+
     monkeypatch.setattr(main_mod, "validate_token", _fake_validate)
+    monkeypatch.setattr(main_mod, "JavaClient", _FakeJavaClient)
     monkeypatch.setattr(main_mod, "get_llm", lambda: FakeOllama(down=True))
     resp = _client().post("/rag/query", json={"query": "java", "topK": 5}, headers=AUTH)
     assert resp.status_code == 200

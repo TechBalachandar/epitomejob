@@ -331,10 +331,10 @@ def test_backend_agent_brain_chat_contract() -> None:
     assert "AppConstants.Coach.CHAT_PATH" in compact
     assert "AppConstants.Http.AUTHORIZATION_HEADER" in compact
     assert "AppConstants.Http.REQUEST_ID_HEADER" in compact
-    assert re.search(r"MDC\s*\.get\(AppConstants\.Http\.TRACE_ID_MDC_KEY\)", client_src)
+    assert re.search(r"MDC\s*\.get\(AppConstants\.Http\.REQUEST_ID_MDC_KEY\)", client_src)
     assert _const_string(BACKEND_CONSTANTS, "CHAT_PATH") == "/chat"
     assert _const_string(BACKEND_CONSTANTS, "REQUEST_ID_HEADER") == "X-Request-Id"
-    assert _const_string(BACKEND_CONSTANTS, "TRACE_ID_MDC_KEY") == "traceId"
+    assert _const_string(BACKEND_CONSTANTS, "REQUEST_ID_MDC_KEY") == "requestId"
 
     # The body the backend sends is exactly what agent-brain accepts.
     dto = AGENT_BRAIN_CHAT_REQUEST.read_text()
