@@ -12,20 +12,15 @@ import java.util.UUID
 class RefreshToken(
   @Column(nullable = false)
   var userId: UUID = UUID.randomUUID(),
-
   /** SHA-256 of the token, never the plain token. */
   @Column(nullable = false)
   var tokenHash: String = "",
-
   @Column(nullable = false)
   var expiresAt: Instant = Instant.now(),
-
   @Id
   var id: UUID = UUID.randomUUID(),
-
   @Column(nullable = false)
   var revoked: Boolean = false,
-
   @Column(nullable = false)
-  var createdAt: Instant = Instant.now()
+  var createdAt: Instant = Instant.now(),
 )

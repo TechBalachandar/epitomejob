@@ -20,7 +20,6 @@ import javax.crypto.SecretKey
  * parse path the gateway uses at runtime.
  */
 class JwtValidatorTest {
-
   companion object {
     // >= 32 chars, as required. Never the real dev secret — tests mint their own.
     private const val SECRET = "test-secret-that-is-long-enough-0123456789"
@@ -29,24 +28,29 @@ class JwtValidatorTest {
 
   private val validator = JwtValidator(SECRET)
 
-  private fun mint(
-    secret: String,
-    subject: String,
-    email: String,
-    role: String,
-    type: String?,
-    ttlMs: Long
-  ): String {
-    val key: SecretKey = Keys.hmacShaKeyFor(secret.toByteArray(StandardCharsets.UTF_8))
-    val builder = Jwts.builder()
-      .subject(subject)
-      .claim(JwtValidator.CLAIM_EMAIL, email)
-      .claim(JwtValidator.CLAIM_ROLE, role)
-      .issuedAt(Date())
-      .expiration(Date(System.currentTimeMillis() + ttlMs))
-      .signWith(key)
-    if (type != null) {
-      builder.claim(JwtValidator.CLAIM_TYPE, type)
+  /** Test fixture inputs for [mint]; a spec object keeps the factory to one argument. */
+  private data class TokenSpec(
+    val secret: String,
+    val subject: String,
+    val email: String,
+    val role: String = "ROLE_USER",
+    val type: String? = null,
+    val ttlMs: Long = 900_000L,
+  )
+
+  private fun mint(spec: TokenSpec): String {
+    val key: SecretKey = Keys.hmacShaKeyFor(spec.secret.toByteArray(StandardCharsets.UTF_8))
+    val builder =
+      Jwts
+        .builder()
+        .subject(spec.subject)
+        .claim(JwtValidator.CLAIM_EMAIL, spec.email)
+        .claim(JwtValidator.CLAIM_ROLE, spec.role)
+        .issuedAt(Date())
+        .expiration(Date(System.currentTimeMillis() + spec.ttlMs))
+        .signWith(key)
+    if (spec.type != null) {
+      builder.claim(JwtValidator.CLAIM_TYPE, spec.type)
     }
     return builder.compact()
   }
@@ -54,7 +58,7 @@ class JwtValidatorTest {
   @Test
   fun validAccessTokenReturnsClaims() {
     val userId = UUID.randomUUID()
-    val token = mint(SECRET, userId.toString(), "a@example.com", "ROLE_USER", null, 900_000L)
+    val token = mint(TokenSpec(SECRET, userId.toString(), "a@example.com", "ROLE_USER", null, 900_000L))
 
     val claims: JwtClaims = validator.validate(token)
 
@@ -65,8 +69,17 @@ class JwtValidatorTest {
 
   @Test
   fun expiredTokenIsRejectedAsExpired() {
-    val token = mint(SECRET, UUID.randomUUID().toString(), "a@example.com",
-      "ROLE_USER", null, -1_000L)
+    val token =
+      mint(
+        TokenSpec(
+          SECRET,
+          UUID.randomUUID().toString(),
+          "a@example.com",
+          "ROLE_USER",
+          null,
+          -1_000L,
+        ),
+      )
 
     val ex = assertThrows(JwtValidationException::class.java) { validator.validate(token) }
     assertEquals(Reason.EXPIRED, ex.reason())
@@ -74,8 +87,17 @@ class JwtValidatorTest {
 
   @Test
   fun tokenSignedWithAnotherSecretIsRejectedAsBadSignature() {
-    val token = mint(WRONG_SECRET, UUID.randomUUID().toString(), "a@example.com",
-      "ROLE_USER", null, 900_000L)
+    val token =
+      mint(
+        TokenSpec(
+          WRONG_SECRET,
+          UUID.randomUUID().toString(),
+          "a@example.com",
+          "ROLE_USER",
+          null,
+          900_000L,
+        ),
+      )
 
     val ex = assertThrows(JwtValidationException::class.java) { validator.validate(token) }
     assertEquals(Reason.BAD_SIGNATURE, ex.reason())
@@ -83,8 +105,17 @@ class JwtValidatorTest {
 
   @Test
   fun refreshTokenIsRejectedAsNotAnAccessToken() {
-    val token = mint(SECRET, UUID.randomUUID().toString(), "a@example.com",
-      "ROLE_USER", JwtValidator.TOKEN_TYPE_REFRESH, 900_000L)
+    val token =
+      mint(
+        TokenSpec(
+          SECRET,
+          UUID.randomUUID().toString(),
+          "a@example.com",
+          "ROLE_USER",
+          JwtValidator.TOKEN_TYPE_REFRESH,
+          900_000L,
+        ),
+      )
 
     val ex = assertThrows(JwtValidationException::class.java) { validator.validate(token) }
     assertEquals(Reason.NOT_AN_ACCESS_TOKEN, ex.reason())

@@ -31,7 +31,6 @@ import java.util.UUID
  */
 @ExtendWith(MockitoExtension::class)
 class MatchingServiceCacheTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
   }
@@ -45,9 +44,10 @@ class MatchingServiceCacheTest {
   @Mock
   private lateinit var resumes: ResumeRepository
 
-  private val mapper: ObjectMapper = ObjectMapper()
-    .registerModule(KotlinModule.Builder().build())
-    .registerModule(JavaTimeModule())
+  private val mapper: ObjectMapper =
+    ObjectMapper()
+      .registerModule(KotlinModule.Builder().build())
+      .registerModule(JavaTimeModule())
 
   @AfterEach
   fun clearContext() {
@@ -67,10 +67,19 @@ class MatchingServiceCacheTest {
     `when`(jobs.findAll()).thenReturn(
       listOf(
         Job(
-          "Backend Engineer", "Northwind", "Reston, VA", "Hybrid", 120000, 160000, true,
-          listOf("Java"), "Summary.", "Backend", Instant.parse("2026-11-10T09:00:00Z")
-        )
-      )
+          "Backend Engineer",
+          "Northwind",
+          "Reston, VA",
+          "Hybrid",
+          120000,
+          160000,
+          true,
+          listOf("Java"),
+          "Summary.",
+          "Backend",
+          Instant.parse("2026-11-10T09:00:00Z"),
+        ),
+      ),
     )
   }
 
@@ -78,9 +87,13 @@ class MatchingServiceCacheTest {
   fun identicalMatchesHitTheCache() {
     authenticate()
     stubCandidate()
-    val service = MatchingService(
-      jobs, profiles, resumes, MatchScoreCache(InMemoryJsonCache(), mapper)
-    )
+    val service =
+      MatchingService(
+        jobs,
+        profiles,
+        resumes,
+        MatchScoreCache(InMemoryJsonCache(), mapper),
+      )
 
     val first = service.matchesForMe(null)
     val second = service.matchesForMe(null)

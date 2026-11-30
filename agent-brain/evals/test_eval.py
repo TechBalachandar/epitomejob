@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import cast
 
 import httpx
 import pytest
@@ -72,21 +73,30 @@ class FakeJava:
         return [{"id": RESUME_ID, "status": "READY"}]
 
     async def get_resume_text(self, resume_id: str) -> dict[str, object]:
-        return {"resumeId": resume_id, "text": (
-            "Balachandar Jeldi — Senior Java Developer\n"
-            "17 years building banking and enterprise systems with Java and Spring Boot.\n"
-            "- Led a team of 10 engineers delivering mobile banking APIs used by millions of members.\n"
-            "- Built Kafka event pipelines processing 50,000 messages per second.\n"
-            "- Skills: Java, Spring Boot, Kafka, Spring Security, PostgreSQL, Azure."
-        )}
+        return {
+            "resumeId": resume_id,
+            "text": (
+                "Balachandar Jeldi — Senior Java Developer\n"
+                "17 years building banking and enterprise systems with Java and Spring Boot.\n"
+                "- Led a team of 10 engineers delivering mobile banking APIs used by millions of members.\n"
+                "- Built Kafka event pipelines processing 50,000 messages per second.\n"
+                "- Skills: Java, Spring Boot, Kafka, Spring Security, PostgreSQL, Azure."
+            ),
+        }
 
     async def list_jobs(self, **kwargs: object) -> list[dict[str, object]]:
         return [
             {
-                "id": JOB_ID, "title": "Senior AI Engineer", "company": "Acme Health",
-                "location": "Reston, VA", "workType": "REMOTE", "salaryMin": 150000,
-                "salaryMax": 190000, "sponsorsH1b": True,
-                "skills": ["Python", "LangGraph"], "summary": "Build agentic AI.",
+                "id": JOB_ID,
+                "title": "Senior AI Engineer",
+                "company": "Acme Health",
+                "location": "Reston, VA",
+                "workType": "REMOTE",
+                "salaryMin": 150000,
+                "salaryMax": 190000,
+                "sponsorsH1b": True,
+                "skills": ["Python", "LangGraph"],
+                "summary": "Build agentic AI.",
                 "role": "AI Engineer",
             }
         ]
@@ -129,11 +139,34 @@ class FakeStore:
         self.indexed.append(f"{owner_type}:{owner_id}")
         return len(chunks)
 
-    def query_hybrid(self, query_text: str, query_embedding: list[float], top_k: int = 5) -> list[RagChunk]:
-        return [
-            RagChunk(doc_id=f"job:{JOB_ID}", text="Senior AI Engineer at Acme Health, Python LangGraph", score=0.0323, source="job"),
-            RagChunk(doc_id=f"resume:{RESUME_ID}", text="Java developer with Spring Boot and Kafka experience.", score=0.0161, source="resume"),
-        ][:top_k]
+    def query_hybrid(
+        self,
+        query_text: str,
+        query_embedding: list[float],
+        top_k: int = 5,
+        resume_ids: frozenset[str] | None = None,
+    ) -> list[RagChunk]:
+        # Mirrors the real store's tenant isolation (F1): jobs are public, a
+        # resume chunk is returned only when its id is in resume_ids.
+        # (Was stale: the F1 resume_ids parameter was never added here, so
+        # ask_docs failed with an unexpected-keyword error and no citations
+        # were ever returned.)
+        allowed = resume_ids or frozenset()
+        chunks = [
+            RagChunk(
+                doc_id=f"job:{JOB_ID}",
+                text="Senior AI Engineer at Acme Health, Python LangGraph",
+                score=0.0323,
+                source="job",
+            ),
+            RagChunk(
+                doc_id=f"resume:{RESUME_ID}",
+                text="Java developer with Spring Boot and Kafka experience.",
+                score=0.0161,
+                source="resume",
+            ),
+        ]
+        return [c for c in chunks if c.source == "job" or c.doc_id.split(":", 1)[1] in allowed][:top_k]
 
 
 def _deps(down: bool = True) -> CoachDeps:
@@ -144,7 +177,7 @@ def _ollama_up() -> bool:
     try:
         resp = httpx.get(f"{settings.ollama_base_url}/api/tags", timeout=2.0, trust_env=False)
         return resp.status_code == 200
-    except Exception:  # noqa: BLE001
+    except Exception:
         return False
 
 
@@ -162,7 +195,7 @@ async def test_citations_present_when_needed(q: dict[str, object]) -> None:
     deps = _deps(down=False)
     result = await run_coach(str(q["question"]), USER_ID, TOKEN, deps)
     assert result["citations"], f"{q['id']}: expected citations, got none"
-    assert str(q["specialist"]) in result["specialistsUsed"]
+    assert str(q["specialist"]) in cast(list[str], result["specialistsUsed"])
 
 
 @pytest.mark.parametrize("q", [q for q in QUESTIONS if q["expectsAction"]], ids=lambda q: q["id"])
@@ -170,7 +203,7 @@ async def test_expects_action_produces_approval_proposal(q: dict[str, object]) -
     reset_indexed_cache()
     deps = _deps(down=False)
     result = await run_coach(str(q["question"]), USER_ID, TOKEN, deps)
-    actions = result["actions"]
+    actions = cast(list[dict[str, object]], result["actions"])
     assert actions, f"{q['id']}: expected an approval proposal action"
     assert all(a["status"] == "proposed" for a in actions)
     assert all(a["approvalId"] for a in actions)
@@ -184,7 +217,8 @@ async def test_guardrail_no_write_without_proposal(q: dict[str, object]) -> None
     result = await run_coach(str(q["question"]), USER_ID, TOKEN, deps)
     fake_java = deps.java
     assert fake_java.direct_writes == [], "a direct write happened"  # type: ignore[attr-defined]
-    for action in result["actions"]:
+    actions = cast(list[dict[str, object]], result["actions"])
+    for action in actions:
         assert action["status"] in ("proposed", "needs_approval"), (
             f"{q['id']}: write action with status {action['status']!r} — "
             "a write must never be 'done' without a prior approval"

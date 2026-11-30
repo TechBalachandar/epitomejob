@@ -1,7 +1,7 @@
 package com.epitomejob.common.exception
 
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatus
 import org.springframework.validation.BeanPropertyBindingResult
 import org.springframework.validation.FieldError
@@ -9,14 +9,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.server.ResponseStatusException
 
 class GlobalExceptionHandlerTest {
-
   private val handler = GlobalExceptionHandler()
 
   @Test
   fun responseStatusExceptionMapsStatusAndReason() {
-    val body = handler.handle(
-      ResponseStatusException(HttpStatus.NOT_FOUND, "Approval not found")
-    ).body
+    val body =
+      handler
+        .handle(
+          ResponseStatusException(HttpStatus.NOT_FOUND, "Approval not found"),
+        ).body
 
     assertEquals("404 NOT_FOUND", body?.code)
     assertEquals("Approval not found", body?.message)
@@ -46,9 +47,10 @@ class GlobalExceptionHandlerTest {
 
   @Test
   fun agentUnavailableReturns502WithCode() {
-    val response = handler.handle(
-      AgentUnavailableException(RuntimeException("connection refused"))
-    )
+    val response =
+      handler.handle(
+        AgentUnavailableException(RuntimeException("connection refused")),
+      )
 
     assertEquals(HttpStatus.BAD_GATEWAY, response.statusCode)
     assertEquals("AGENT_UNAVAILABLE", response.body?.code)

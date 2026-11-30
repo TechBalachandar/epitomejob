@@ -18,8 +18,9 @@ import java.io.IOException
  */
 @RestController
 @RequestMapping("/approvals")
-class ApprovalSseController(private val service: ApprovalService) {
-
+class ApprovalSseController(
+  private val service: ApprovalService,
+) {
   @GetMapping(value = ["/stream"], produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
   fun stream(): SseEmitter {
     val emitter = SseEmitter(AppConstants.Approval.SSE_TIMEOUT_MS)

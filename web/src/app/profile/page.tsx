@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { useProfile, useResumes, useUpdateProfile, ApiError } from "@/lib/api";
 import { completenessItems } from "@/lib/dashboard";
@@ -62,6 +62,17 @@ export default function ProfilePage() {
   const { data: resumes } = useResumes();
   const update = useUpdateProfile();
   const [skills, setSkills] = useState<string[]>([]);
+  // Skills are local editable state, seeded from the loaded profile.
+  // Adjusted during render when the profile object changes (the
+  // React-endorsed pattern for state derived from a prop): the seed
+  // lands before commit with no cascading render. The form itself is
+  // still synced by the reset() effect below — reset() writes to
+  // React Hook Form's store, not React state, so it stays in the effect.
+  const [skillsForProfile, setSkillsForProfile] = useState(profile);
+  if (profile !== skillsForProfile) {
+    setSkillsForProfile(profile);
+    setSkills(profile?.skills ?? []);
+  }
   // W6: the API's validation message (e.g. INVALID_LINKEDIN_URL) is
   // shown inline as well as in the toast, so it is not lost.
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -69,7 +80,7 @@ export default function ProfilePage() {
     register,
     handleSubmit,
     reset,
-    watch,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
@@ -108,11 +119,14 @@ export default function ProfilePage() {
             ? profile.workAuthorization
             : "",
       });
-      setSkills(profile.skills ?? []);
     }
   }, [profile, reset]);
 
-  const currency = watch("currency") || "USD";
+  // useWatch (not useForm's watch()) returns the field value directly,
+  // so it memoizes safely under the React Compiler — watch() returns a
+  // function the compiler cannot memoize. Same behaviour: the currency
+  // label follows the currency field.
+  const currency = useWatch({ control, name: "currency" }) || "USD";
   const checklist = profile ? completenessItems(profile) : [];
   const resume = latestResume(resumes);
   const currencyOptions =

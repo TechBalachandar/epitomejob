@@ -29,19 +29,34 @@ data class ProfileResponse(
   val createdAt: Instant,
   val updatedAt: Instant,
   val linkedinUrl: String?,
-  val workAuthorization: String?
+  val workAuthorization: String?,
 ) {
-
   companion object {
     @JvmStatic
-    fun from(p: Profile, fullName: String): ProfileResponse {
+    fun from(
+      p: Profile,
+      fullName: String,
+    ): ProfileResponse {
       val skills = p.skills.sorted()
       return ProfileResponse(
-        p.id, p.userId, fullName, p.headline, p.summary,
-        p.location, p.workType, p.salaryMin, p.salaryMax,
-        p.currency, p.visibility, skills, p.h1bClockStartDate,
-        p.completeness, p.createdAt, p.updatedAt,
-        p.linkedinUrl, p.workAuthorization
+        p.id,
+        p.userId,
+        fullName,
+        p.headline,
+        p.summary,
+        p.location,
+        p.workType,
+        p.salaryMin,
+        p.salaryMax,
+        p.currency,
+        p.visibility,
+        skills,
+        p.h1bClockStartDate,
+        p.completeness,
+        p.createdAt,
+        p.updatedAt,
+        p.linkedinUrl,
+        p.workAuthorization,
       )
     }
   }

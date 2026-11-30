@@ -22,39 +22,39 @@ import java.util.UUID
  */
 @RestController
 @RequestMapping("/notifications")
-class NotificationController(private val service: NotificationService) {
-
+class NotificationController(
+  private val service: NotificationService,
+) {
   @GetMapping("/me")
   fun listMine(
     @RequestParam(defaultValue = "0") page: Int,
-    @RequestParam(defaultValue = "20") size: Int
-  ): NotificationPage {
-    return service.listMine(page, size)
-  }
+    @RequestParam(defaultValue = "20") size: Int,
+  ): NotificationPage = service.listMine(page, size)
 
   @GetMapping("/unread-count")
-  fun unreadCount(): UnreadCount {
-    return UnreadCount(service.unreadCount())
-  }
+  fun unreadCount(): UnreadCount = UnreadCount(service.unreadCount())
 
   /**
    * A derived `clock-*` id is 404 — derived warnings cannot be
    * marked read. A non-UUID id is likewise 404, never 400.
    */
   @PostMapping("/{id}/read")
-  fun markRead(@PathVariable id: String): NotificationDto {
+  fun markRead(
+    @PathVariable id: String,
+  ): NotificationDto {
     val uuid: UUID
     try {
       uuid = UUID.fromString(id)
     } catch (ex: IllegalArgumentException) {
-      throw ResponseStatusException(HttpStatus.NOT_FOUND,
-        AppConstants.Errors.NOTIFICATION_NOT_FOUND)
+      throw ResponseStatusException(
+        HttpStatus.NOT_FOUND,
+        AppConstants.Errors.NOTIFICATION_NOT_FOUND,
+        ex,
+      )
     }
     return service.markRead(uuid)
   }
 
   @PostMapping("/read-all")
-  fun markAllRead(): ReadAllResponse {
-    return ReadAllResponse(service.markAllRead())
-  }
+  fun markAllRead(): ReadAllResponse = ReadAllResponse(service.markAllRead())
 }

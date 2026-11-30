@@ -15,7 +15,7 @@ data class ResumeResponse(
   val fileSize: Int,
   val status: String,
   val createdAt: Instant,
-  val label: String
+  val label: String,
 ) {
   companion object {
     fun from(r: Resume): ResumeResponse {

@@ -8,5 +8,5 @@ import jakarta.validation.constraints.NotBlank
  */
 data class ProposeRequest(
   @field:NotBlank val action: String,
-  @field:NotBlank val payload: String
+  @field:NotBlank val payload: String,
 )

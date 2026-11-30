@@ -24,11 +24,10 @@ import java.util.UUID
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class TraceIdFilter : OncePerRequestFilter() {
-
   override fun doFilterInternal(
     request: HttpServletRequest,
     response: HttpServletResponse,
-    chain: FilterChain
+    chain: FilterChain,
   ) {
     var traceId = request.getHeader(AppConstants.Http.REQUEST_ID_HEADER)
     if (traceId.isNullOrBlank()) {

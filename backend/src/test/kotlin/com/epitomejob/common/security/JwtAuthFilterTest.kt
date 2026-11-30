@@ -8,10 +8,10 @@ import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.Mockito
@@ -24,7 +24,6 @@ import java.util.UUID
 
 @ExtendWith(MockitoExtension::class)
 class JwtAuthFilterTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
   }
@@ -50,6 +49,13 @@ class JwtAuthFilterTest {
   fun validBearerTokenSetsAuthentication() {
     val claims = mock(Claims::class.java)
     Mockito.`when`(claims.subject).thenReturn(USER_ID.toString())
+    // The filter reads the "type" claim first (F3: refresh tokens are
+    // rejected as bearers), so it must be stubbed too: with strict stubs,
+    // calling get("type") while only get("role") is stubbed throws
+    // PotentialStubbingProblem inside the filter, which swallows it and
+    // leaves the request unauthenticated. A null type is a pre-type-claim
+    // access token, which the filter accepts.
+    Mockito.`when`(claims.get("type", String::class.java)).thenAnswer { null }
     Mockito.`when`(claims.get("role", String::class.java)).thenReturn("ROLE_USER")
     Mockito.`when`(request.getHeader("Authorization")).thenReturn("Bearer valid-token")
     Mockito.`when`(jwt.parse("valid-token")).thenReturn(claims)
@@ -67,7 +73,11 @@ class JwtAuthFilterTest {
     val claims = mock(Claims::class.java)
     Mockito.`when`(claims.subject).thenReturn(USER_ID.toString())
     // thenReturn(null) does not compile for this platform-typed stub in Kotlin;
-    // thenAnswer returning null is the equivalent stub.
+    // thenAnswer returning null is the equivalent stub. The "type" claim
+    // must be stubbed as well: the filter reads it first (F3), and with
+    // strict stubs an unstubbed get("type") alongside a stubbed get("role")
+    // throws PotentialStubbingProblem inside the filter.
+    Mockito.`when`(claims.get("type", String::class.java)).thenAnswer { null }
     Mockito.`when`(claims.get("role", String::class.java)).thenAnswer { null }
     Mockito.`when`(request.getHeader("Authorization")).thenReturn("Bearer valid-token")
     Mockito.`when`(jwt.parse("valid-token")).thenReturn(claims)
@@ -139,7 +149,7 @@ class JwtAuthFilterTest {
     SecurityContextHolder.getContext().authentication =
       UsernamePasswordAuthenticationToken(USER_ID.toString(), null, listOf())
     Mockito.`when`(request.getHeader("Authorization")).thenReturn("Bearer bad-token")
-    Mockito.`when`(jwt.parse("bad-token")).thenThrow(RuntimeException("bad signature"))
+    Mockito.`when`(jwt.parse("bad-token")).thenThrow(SignatureException("bad signature"))
 
     JwtAuthFilter(jwt).doFilter(request, response, chain)
 

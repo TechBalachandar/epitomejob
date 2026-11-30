@@ -21,7 +21,7 @@
 # 127.0.0.1 (localhost-only). Only the gateway (:8080) and web (:3000)
 # listen on all interfaces. This overlay adds no published ports.
 # Put the gateway/web behind a TLS reverse proxy in production; do not
-# expose Postgres, RustFS, Temporal, Redis, Kafka, Elasticsearch or
+# expose Postgres, RustFS, Temporal, Redis, Elasticsearch or
 # Jaeger to the internet.
 
 name: epitomejob

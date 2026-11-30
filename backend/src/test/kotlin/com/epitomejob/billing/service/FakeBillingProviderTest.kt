@@ -12,19 +12,22 @@ import org.springframework.web.server.ResponseStatusException
 import java.util.UUID
 
 class FakeBillingProviderTest {
-
   companion object {
     private val MAPPER = ObjectMapper()
   }
 
-  private fun provider(): FakeBillingProvider {
-    return FakeBillingProvider(MAPPER)
-  }
+  private fun provider(): FakeBillingProvider = FakeBillingProvider(MAPPER)
 
-  private fun plan(): Plan {
-    return Plan("SPRINT_PASS", "Sprint Pass", 7900, "USD", 30,
-      "30 days of full access — one-time payment.", true)
-  }
+  private fun plan(): Plan =
+    Plan(
+      "SPRINT_PASS",
+      "Sprint Pass",
+      7900,
+      "USD",
+      30,
+      "30 days of full access — one-time payment.",
+      true,
+    )
 
   @Test
   fun createReturnsFakeSessionIdAndNoUrl() {
@@ -36,8 +39,8 @@ class FakeBillingProviderTest {
 
   @Test
   fun webhookParsesCompletedEvent() {
-    val event = provider().handleWebhook(
-      "{\"providerSessionId\": \"fake_abc\", \"type\": \"CHECKOUT_COMPLETED\"}", null)
+    val event =
+      provider().handleWebhook("{\"providerSessionId\": \"fake_abc\", \"type\": \"CHECKOUT_COMPLETED\"}", null)
 
     assertEquals("CHECKOUT_COMPLETED", event.type)
     assertEquals("fake_abc", event.providerSessionId)
@@ -45,34 +48,37 @@ class FakeBillingProviderTest {
 
   @Test
   fun webhookMalformedJsonIs400() {
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      provider().handleWebhook("not json", null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        provider().handleWebhook("not json", null)
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
   }
 
   @Test
   fun webhookWrongTypeIs400() {
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      provider().handleWebhook(
-        "{\"providerSessionId\": \"fake_abc\", \"type\": \"OTHER\"}", null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        provider().handleWebhook("{\"providerSessionId\": \"fake_abc\", \"type\": \"OTHER\"}", null)
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
   }
 
   @Test
   fun webhookMissingSessionIdIs400() {
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      provider().handleWebhook("{\"type\": \"CHECKOUT_COMPLETED\"}", null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        provider().handleWebhook("{\"type\": \"CHECKOUT_COMPLETED\"}", null)
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
   }
 
   @Test
   fun webhookNullBodyIs400() {
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      provider().handleWebhook(null, null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        provider().handleWebhook(null, null)
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
   }
 }

@@ -31,7 +31,6 @@ import java.util.UUID
 @WebMvcTest(TrackerController::class)
 @Import(SecurityConfig::class)
 class TrackerControllerTest {
-
   companion object {
     private val USER_ID = UUID.randomUUID()
     private val JOB_ID = UUID.randomUUID()
@@ -54,21 +53,31 @@ class TrackerControllerTest {
     whenever(jwt.parse("test-token")).thenReturn(claims)
   }
 
-  private fun dto(): TrackerDto {
-    return TrackerDto(ENTRY_ID, JOB_ID, "Senior Software Engineer, Backend (Java)",
-      "Northwind Health Systems", null, "SAVED", null, Instant.now(), Instant.now())
-  }
+  private fun dto(): TrackerDto =
+    TrackerDto(
+      ENTRY_ID,
+      JOB_ID,
+      "Senior Software Engineer, Backend (Java)",
+      "Northwind Health Systems",
+      null,
+      "SAVED",
+      null,
+      Instant.now(),
+      Instant.now(),
+    )
 
   @Test
   fun createReturns201() {
     authenticate()
     whenever(service.create(eq(JOB_ID), anyOrNull())).thenReturn(dto())
 
-    mockMvc.perform(post("/tracker")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"jobId\":\"$JOB_ID\"}"))
-      .andExpect(status().isCreated)
+    mockMvc
+      .perform(
+        post("/tracker")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"jobId\":\"$JOB_ID\"}"),
+      ).andExpect(status().isCreated)
       .andExpect(jsonPath("$.status").value("SAVED"))
   }
 
@@ -78,22 +87,26 @@ class TrackerControllerTest {
     whenever(service.create(eq(JOB_ID), anyOrNull()))
       .thenThrow(ResponseStatusException(HttpStatus.CONFLICT, "Job already saved in tracker"))
 
-    mockMvc.perform(post("/tracker")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"jobId\":\"$JOB_ID\"}"))
-      .andExpect(status().isConflict)
+    mockMvc
+      .perform(
+        post("/tracker")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"jobId\":\"$JOB_ID\"}"),
+      ).andExpect(status().isConflict)
   }
 
   @Test
   fun createWithoutJobIdIs400() {
     authenticate()
 
-    mockMvc.perform(post("/tracker")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{}"))
-      .andExpect(status().isBadRequest)
+    mockMvc
+      .perform(
+        post("/tracker")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{}"),
+      ).andExpect(status().isBadRequest)
   }
 
   @Test
@@ -101,7 +114,8 @@ class TrackerControllerTest {
     authenticate()
     whenever(service.listMine()).thenReturn(listOf(dto()))
 
-    mockMvc.perform(get("/tracker/me").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/tracker/me").header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk)
       .andExpect(jsonPath("$[0].company").value("Northwind Health Systems"))
   }
@@ -109,17 +123,28 @@ class TrackerControllerTest {
   @Test
   fun updateReturnsUpdatedEntry() {
     authenticate()
-    val applied = TrackerDto(ENTRY_ID, JOB_ID,
-      "Senior Software Engineer, Backend (Java)", "Northwind Health Systems", null,
-      "APPLIED", "Applied via portal", Instant.now(), Instant.now())
+    val applied =
+      TrackerDto(
+        ENTRY_ID,
+        JOB_ID,
+        "Senior Software Engineer, Backend (Java)",
+        "Northwind Health Systems",
+        null,
+        "APPLIED",
+        "Applied via portal",
+        Instant.now(),
+        Instant.now(),
+      )
     whenever(service.update(eq(ENTRY_ID), eq("APPLIED"), eq("Applied via portal")))
       .thenReturn(applied)
 
-    mockMvc.perform(put("/tracker/$ENTRY_ID")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"status\":\"APPLIED\",\"notes\":\"Applied via portal\"}"))
-      .andExpect(status().isOk)
+    mockMvc
+      .perform(
+        put("/tracker/$ENTRY_ID")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"status\":\"APPLIED\",\"notes\":\"Applied via portal\"}"),
+      ).andExpect(status().isOk)
       .andExpect(jsonPath("$.status").value("APPLIED"))
   }
 
@@ -127,8 +152,10 @@ class TrackerControllerTest {
   fun deleteReturns204() {
     authenticate()
 
-    mockMvc.perform(delete("/tracker/$ENTRY_ID")
-        .header("Authorization", "Bearer test-token"))
-      .andExpect(status().isNoContent)
+    mockMvc
+      .perform(
+        delete("/tracker/$ENTRY_ID")
+          .header("Authorization", "Bearer test-token"),
+      ).andExpect(status().isNoContent)
   }
 }

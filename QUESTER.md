@@ -158,7 +158,7 @@ docker compose down
 - **Services (quester-perf.yml):** the k6 leg starts postgres, rustfs,
   backend, agent-brain (+ eureka and temporal, pulled in by `depends_on`);
   the Lighthouse leg additionally starts gateway, web (+ redis). NOT
-  started: kafka, elasticsearch, kibana, fluent-bit, jaeger,
+  started: elasticsearch, kibana, fluent-bit, jaeger,
   temporal-ui, temporal-worker, mcp-server. The compose file declares
   `pgdata`/`rustfsdata` as external volumes, so the workflow creates
   `backend_pgdata` / `backend_rustfsdata` before `up`.

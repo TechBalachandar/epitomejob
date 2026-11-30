@@ -6,7 +6,7 @@
 // shown (no market source is connected).
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTracker } from "@/lib/api";
 import {
@@ -43,16 +43,18 @@ function OffersPageInner() {
   const offerItems = (cards ?? []).filter((c) => c.status === "OFFER");
 
   // Seed the comparison once the tracker loads: the ?trackerIds picks,
-  // or every OFFER-stage item when no param was given.
-  useEffect(() => {
-    if (seeded || !cards) return;
-    const wanted = selectedTrackerIds.size > 0
-      ? offerItems.filter((c) => selectedTrackerIds.has(c.id))
-      : offerItems;
+  // or every OFFER-stage item when no param was given. Adjusted during
+  // render when the tracker first arrives (the React-endorsed pattern
+  // for one-time state derived from async data): the seed runs before
+  // commit, with no cascading render, and only ever runs once.
+  if (!seeded && cards) {
+    const wanted =
+      selectedTrackerIds.size > 0
+        ? offerItems.filter((c) => selectedTrackerIds.has(c.id))
+        : offerItems;
     if (wanted.length > 0) setOffers(wanted.map(offerFromTracker));
     setSeeded(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cards, seeded]);
+  }
 
   function toggleTrackerItem(id: string) {
     setSelectedTrackerIds((prev) => {

@@ -1,9 +1,11 @@
 """Temporal workflow (contract §7).
 
 ``CoachWorkflow`` takes ``{message, userId, vaultId}`` and returns the
-``POST /chat`` response object. Workflow id: ``coach-<userId>-<hash>``,
-task queue ``coach-queue``. Approval-wait-via-signal is NOT in W3: the
-workflow completes after proposing an approval.
+``POST /chat`` response object. Workflow id: ``coach-<userId>-<requestId>``
+(Gate 1, P0 — request idempotency, not message identity: a new request id
+always starts a new workflow, even for identical text). Task queue
+``coach-queue``. Approval-wait-via-signal is NOT in W3: the workflow
+completes after proposing an approval.
 
 Retry policy (System Design p.5): both activities share the explicit
 ``COACH_ACTIVITY_RETRY`` below — 1s initial backoff, doubling to a 30s

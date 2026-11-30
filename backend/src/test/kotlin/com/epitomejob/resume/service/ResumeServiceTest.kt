@@ -15,16 +15,19 @@ import org.apache.poi.xwpf.usermodel.XWPFDocument
 import org.apache.poi.xwpf.usermodel.XWPFParagraph
 import org.apache.poi.xwpf.usermodel.XWPFRun
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.Mock
+import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.mockito.Mock
-import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.http.HttpStatus
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
@@ -35,13 +38,9 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Optional
 import java.util.UUID
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
-import org.junit.jupiter.api.Assertions.assertTrue
 
 @ExtendWith(MockitoExtension::class)
 class ResumeServiceTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
   }
@@ -62,9 +61,7 @@ class ResumeServiceTest {
       UsernamePasswordAuthenticationToken(USER_ID.toString(), null, listOf())
   }
 
-  private fun service(): ResumeService {
-    return ResumeService(resumes, blob)
-  }
+  private fun service(): ResumeService = ResumeService(resumes, blob)
 
   /** Builds a minimal valid one-page PDF in memory — no fixture file needed. */
   private fun realPdfBytes(): ByteArray {
@@ -111,30 +108,30 @@ class ResumeServiceTest {
    */
   private fun emptyDocBytes(): ByteArray {
     val fib = ByteArray(900)
-    LittleEndian.putShort(fib, 0, 0xA5EC.toShort())   // wIdent
-    LittleEndian.putShort(fib, 2, 0x00C1.toShort())   // nFib (Word 97)
-    LittleEndian.putShort(fib, 6, 0x0409.toShort())   // lid (en-US)
-    LittleEndian.putShort(fib, 12, 0x00C1.toShort())  // nFibBack
-    LittleEndian.putShort(fib, 32, 14.toShort())      // csw
-    LittleEndian.putShort(fib, 62, 22.toShort())      // cslw
-    LittleEndian.putInt(fib, 64, 900)                // fcMin (FibRgLw97[0])
-    LittleEndian.putShort(fib, 152, 93.toShort())     // cbRgFcLcb (0x5D)
-    LittleEndian.putShort(fib, 898, 0.toShort())      // cswNew
+    LittleEndian.putShort(fib, 0, 0xA5EC.toShort()) // wIdent
+    LittleEndian.putShort(fib, 2, 0x00C1.toShort()) // nFib (Word 97)
+    LittleEndian.putShort(fib, 6, 0x0409.toShort()) // lid (en-US)
+    LittleEndian.putShort(fib, 12, 0x00C1.toShort()) // nFibBack
+    LittleEndian.putShort(fib, 32, 14.toShort()) // csw
+    LittleEndian.putShort(fib, 62, 22.toShort()) // cslw
+    LittleEndian.putInt(fib, 64, 900) // fcMin (FibRgLw97[0])
+    LittleEndian.putShort(fib, 152, 93.toShort()) // cbRgFcLcb (0x5D)
+    LittleEndian.putShort(fib, 898, 0.toShort()) // cswNew
     // FibRgFcLcb fields (field N: fc at 154 + N*8, lcb at +4).
-    fibField(fib, 31, 0, 500)    // DOP (DocumentProperties, 500 bytes)
-    fibField(fib, 1, 500, 20)    // STSHF (stylesheet)
-    fibField(fib, 15, 520, 2)    // STTBFFFN (font table: 0 fonts)
-    fibField(fib, 33, 522, 21)   // CLX (piece table)
+    fibField(fib, 31, 0, 500) // DOP (DocumentProperties, 500 bytes)
+    fibField(fib, 1, 500, 20) // STSHF (stylesheet)
+    fibField(fib, 15, 520, 2) // STTBFFFN (font table: 0 fonts)
+    fibField(fib, 33, 522, 21) // CLX (piece table)
     // Table stream: DOP (500 zero bytes) + stylesheet + font table + Clx.
     val table = ByteArray(543)
     LittleEndian.putShort(table, 500, 18.toShort()) // cbStshi = 18 (Stshi size, cstd = 0)
     // Clx (Pcdt): clxt=0x02, lcb=16, PlcPcd: CP[0]=0, CP[1]=0, Pcd{fc=900, prm=0}.
     table[522] = 0x02
     LittleEndian.putInt(table, 523, 16)
-    LittleEndian.putInt(table, 527, 0)   // CP[0]
-    LittleEndian.putInt(table, 531, 0)   // CP[1]
+    LittleEndian.putInt(table, 527, 0) // CP[0]
+    LittleEndian.putInt(table, 531, 0) // CP[1]
     LittleEndian.putInt(table, 535, 900) // Pcd fc (fcMin)
-    LittleEndian.putInt(table, 539, 0)   // Pcd prm (istd 0, not complex)
+    LittleEndian.putInt(table, 539, 0) // Pcd prm (istd 0, not complex)
     POIFSFileSystem().use { fs ->
       ByteArrayOutputStream().use { out ->
         fs.root.createDocument("WordDocument", ByteArrayInputStream(fib))
@@ -145,7 +142,12 @@ class ResumeServiceTest {
     }
   }
 
-  private fun fibField(fib: ByteArray, field: Int, fc: Int, lcb: Int) {
+  private fun fibField(
+    fib: ByteArray,
+    field: Int,
+    fc: Int,
+    lcb: Int,
+  ) {
     LittleEndian.putInt(fib, 154 + field * 8, fc)
     LittleEndian.putInt(fib, 158 + field * 8, lcb)
   }
@@ -167,10 +169,13 @@ class ResumeServiceTest {
   fun uploadUnparseablePdfIsFailedButKept() {
     authenticate()
     whenever(resumes.save(argThat { true })).thenAnswer { inv -> inv.getArgument<Resume>(0) }
-    val file = MockMultipartFile(
-      "file", "resume.pdf", "application/pdf",
-      "this is not a pdf at all".toByteArray()
-    )
+    val file =
+      MockMultipartFile(
+        "file",
+        "resume.pdf",
+        "application/pdf",
+        "this is not a pdf at all".toByteArray(),
+      )
 
     val saved = service().upload(file)
 
@@ -189,11 +194,13 @@ class ResumeServiceTest {
   fun uploadValidDocxIsReady() {
     authenticate()
     whenever(resumes.save(argThat { true })).thenAnswer { inv -> inv.getArgument<Resume>(0) }
-    val file = MockMultipartFile(
-      "file", "resume.docx",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      realDocxBytes()
-    )
+    val file =
+      MockMultipartFile(
+        "file",
+        "resume.docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        realDocxBytes(),
+      )
 
     val saved = service().upload(file)
 
@@ -264,7 +271,7 @@ class ResumeServiceTest {
     assertEquals(listOf(mine), result, "only the caller's own resumes are listed")
     assertTrue(
       result.all { it.userId == USER_ID },
-      "no resume belonging to another user is ever returned"
+      "no resume belonging to another user is ever returned",
     )
   }
 
@@ -283,7 +290,7 @@ class ResumeServiceTest {
     assertEquals(USER_ID, saved.userId, "upload is filed under the caller, not anyone else")
     assertTrue(
       saved.blobPath.startsWith("$USER_ID/"),
-      "the blob path is namespaced by the caller's id"
+      "the blob path is namespaced by the caller's id",
     )
   }
 
@@ -302,9 +309,10 @@ class ResumeServiceTest {
     authenticate()
     whenever(resumes.findById(any())).thenReturn(Optional.empty())
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().getParsedText(UUID.randomUUID())
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().getParsedText(UUID.randomUUID())
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
   }
 
@@ -315,9 +323,10 @@ class ResumeServiceTest {
     resume.parsedText = "someone else's text"
     whenever(resumes.findById(any())).thenReturn(Optional.of(resume))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().getParsedText(resume.id)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().getParsedText(resume.id)
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
   }
 
@@ -380,9 +389,10 @@ class ResumeServiceTest {
     // Label validation runs before any blob write or save: no stubs here —
     // a stubbed blob or save would be unused and Mockito strict stubs fail.
     val file = MockMultipartFile("file", "resume.pdf", "application/pdf", "fake".toByteArray())
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().upload(file, "x".repeat(81))
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().upload(file, "x".repeat(81))
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
   }
 
@@ -392,7 +402,7 @@ class ResumeServiceTest {
     assertEquals(
       "resume.pdf",
       ResumeResponse.from(resume).label,
-      "the label is never null in the API"
+      "the label is never null in the API",
     )
 
     resume.label = "Android Developer"
@@ -418,9 +428,10 @@ class ResumeServiceTest {
     authenticate()
     whenever(resumes.findById(any())).thenReturn(Optional.empty())
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().renameLabel(UUID.randomUUID(), "Android Developer")
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().renameLabel(UUID.randomUUID(), "Android Developer")
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
   }
 
@@ -430,9 +441,10 @@ class ResumeServiceTest {
     val resume = Resume(UUID.randomUUID(), "u1/f.pdf", "resume.pdf", "pdf", 100)
     whenever(resumes.findById(any())).thenReturn(Optional.of(resume))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().renameLabel(resume.id, "Android Developer")
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().renameLabel(resume.id, "Android Developer")
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
   }
 
@@ -440,9 +452,10 @@ class ResumeServiceTest {
   fun renameLabelBlankIs400() {
     authenticate()
     // Label validation runs before the resume is loaded: no findById stub.
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().renameLabel(UUID.randomUUID(), "   ")
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().renameLabel(UUID.randomUUID(), "   ")
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
   }
 
@@ -450,9 +463,10 @@ class ResumeServiceTest {
   fun renameLabelTooLongIs400() {
     authenticate()
     // Label validation runs before the resume is loaded: no findById stub.
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().renameLabel(UUID.randomUUID(), "x".repeat(81))
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().renameLabel(UUID.randomUUID(), "x".repeat(81))
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
   }
 }

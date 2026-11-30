@@ -1,5 +1,27 @@
 # EpitomeJob CI — fast checks on every PR and push to main.
 # Full suite (E2E, evals, a11y, perf, security) runs in nightly.yml.
+#
+# Jobs (Gate 3, 2026-11-29 — every service now has its own job):
+#   backend, python (agent-brain), web — the original three.
+#   gateway, eureka, mcp, resume-builder — service jobs added in Gate 3.
+#     gateway-service and eureka-server are modules of the root reactor
+#     (pom.xml: libs/epitomejob-common, eureka-server, gateway-service),
+#     so they build from the root with -pl <module> -am; the gateway job
+#     also runs the libs/epitomejob-common tests (its dependency).
+#     resume-builder-service is a standalone module (not in the root
+#     aggregator) and builds in its own directory. mcp-service is Python
+#     (pytest, per its README: `pytest tests/ -v`).
+#   integration-gate — the end-to-end gate (see its comment): backend
+#     GateJourneyIT (real Postgres + RustFS via Testcontainers) plus the
+#     web Playwright E2E slice. Dedicated contract tests do not exist yet;
+#     the follow-up wave plugs them into this job (see the comment there).
+#   lint-python, lint-kotlin, lint-web — enforced lint/format gates.
+#     They fail the build on violation (no warnings-only mode). Configs:
+#     pyproject.toml + pyrightconfig.json (Python), .editorconfig
+#     (ktlint) + detekt.yml (Detekt), web/eslint.config.mjs (ESLint).
+#     Pre-existing violations are counted in the Gate 3a report; these
+#     jobs are red until that list is worked off — that is the gate
+#     working as intended, not a broken job.
 name: CI
 
 on:
@@ -78,3 +100,239 @@ jobs:
       - name: Run web E2E tests
         working-directory: web
         run: pnpm test:e2e
+
+  gateway:
+    name: Gateway tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: gateway-service/pom.xml
+      # Root reactor, -pl gateway-service -am: builds libs/epitomejob-common
+      # first (the gateway depends on it) and runs both modules' tests.
+      # No live services needed: RouteConfigTest boots the context with
+      # Eureka disabled, the other tests are pure unit tests (no Redis).
+      - name: Run gateway + libs/epitomejob-common tests
+        run: mvn -B verify -pl gateway-service -am
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gateway-surefire-reports
+          path: |
+            gateway-service/target/surefire-reports/
+            libs/epitomejob-common/target/surefire-reports/
+
+  eureka:
+    name: Eureka tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: eureka-server/pom.xml
+      # One smoke test (contextLoads on a random port); no live services.
+      - name: Run Eureka tests
+        run: mvn -B verify -pl eureka-server -am
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eureka-surefire-reports
+          path: eureka-server/target/surefire-reports/
+
+  mcp:
+    name: MCP service tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install MCP service dependencies
+        run: pip install -r mcp-service/requirements.txt
+      # Smoke tests only (README: `pytest tests/ -v`): the 7 tools are
+      # registered and /sse rejects unauthenticated requests. No Java,
+      # Ollama or Postgres needed; live verification is a Mac/compose job.
+      - name: Run MCP service tests
+        run: python -m pytest mcp-service/tests -q
+
+  resume-builder:
+    name: Resume Builder tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: resume-builder-service/pom.xml
+      # Standalone module (not in the root aggregator): build in its own
+      # directory. verify enforces its JaCoCo gate (80% lines / 70%
+      # branches, same as the backend). The JourneyIT needs Docker
+      # (Testcontainers Postgres); ubuntu-latest runners provide it.
+      - name: Run Resume Builder tests + coverage gate
+        working-directory: resume-builder-service
+        run: mvn -B verify
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resume-builder-surefire-reports
+          path: resume-builder-service/target/surefire-reports/
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resume-builder-jacoco-report
+          path: resume-builder-service/target/site/jacoco/
+
+  integration-gate:
+    name: Integration gate (GateJourneyIT + web E2E)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      # CONTRACT-TEST HOME (Gate 3): cross-service contract tests live
+      # here — GateJourneyIT (auth -> profile -> resume upload ->
+      # approval against REAL Postgres + REAL RustFS) and ContractIT
+      # (X-Request-Id correlation end to end, backend -> stub
+      # agent-brain). Both are Failsafe ITs in
+      # backend/src/test/.../integration/; extend the -Dit.test list
+      # below if a new *IT class lands. Do not invent a second gate
+      # job; this is the one place cross-service contracts are enforced.
+      #
+      # What runs today (and why it is the gate, not the backend job):
+      # backend GateJourneyIT exercises the live cross-service contract
+      # that exists now — auth -> profile -> resume upload -> approval
+      # against REAL Postgres (pgvector) + REAL RustFS via Testcontainers
+      # (needs Docker; ubuntu-latest provides it). The backend job runs
+      # the full unit suite; this job runs ONLY the journey ITs:
+      #   -Dtest=__no_such_unit_test__ + failIfNoTests=false skips Surefire
+      #   -Dit.test=GateJourneyIT,ContractIT selects the Failsafe ITs
+      #   -Djacoco.skip=true: only ITs run, so coverage would fail the
+      #     backend's 80/70 JaCoCo check gate — coverage is the backend
+      #     job's responsibility, not this gate's.
+      - name: Run GateJourneyIT
+        working-directory: backend
+        run: mvn -B verify -Dtest=__no_such_unit_test__ -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=GateJourneyIT,ContractIT -Djacoco.skip=true
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Set up pnpm 10
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      # NOTE: today's web E2E is a UI slice, not a live cross-service
+      # contract — Playwright starts `pnpm dev` and the BFF (/api/*) is
+      # stubbed with page.route, so no real backend is involved (see
+      # web/e2e/smoke.spec.ts). It runs here as the current end-to-end
+      # slice until the contract tests above replace the stubbed paths.
+      - name: Run web E2E tests
+        working-directory: web
+        run: pnpm test:e2e
+
+  lint-python:
+    name: Lint (Python — Ruff + Pyright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Ruff + Pyright pinned to the versions verified locally (Gate 3a).
+      # The service requirements are installed so Pyright can resolve
+      # third-party imports (fastapi, langgraph, temporalio, ...).
+      # pyrightconfig.json: typeCheckingMode "basic" (reports bad calls /
+      # unknown types, does not demand annotations — the codebase was
+      # never annotated to "strict"), one execution environment per
+      # service because each is its own import root (`import app.…`).
+      # No pythonPath is pinned in the config: CI and local runs use
+      # different interpreters; Pyright discovers the active one.
+      - name: Install lint tools + service dependencies
+        run: |
+          pip install ruff==0.17.6 pyright==1.1.414
+          pip install -r agent-brain/requirements.txt -r mcp-service/requirements.txt
+      - name: Ruff check (rules in pyproject.toml)
+        run: ruff check agent-brain mcp-service
+      - name: Ruff format check (line-length 120, pyproject.toml)
+        run: ruff format --check agent-brain mcp-service
+      - name: Pyright typecheck (config in pyrightconfig.json)
+        run: pyright
+
+  lint-kotlin:
+    name: Lint (Kotlin — ktlint + Detekt)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # ktlint 1.8.0 (Maven Central all-in-one jar, pinned). Config is
+      # .editorconfig (2-space indent, 120 cols). Exits non-zero on any
+      # violation — no warnings-only mode.
+      - name: Install ktlint 1.8.0
+        run: curl -sSLo ktlint.jar https://repo1.maven.org/maven2/com/pinterest/ktlint/ktlint-cli/1.8.0/ktlint-cli-1.8.0-all.jar
+      - name: ktlint
+        run: java -jar ktlint.jar backend/src gateway-service/src eureka-server/src resume-builder-service/src libs/epitomejob-common/src
+      # Detekt 1.23.8 CLI (GitHub release zip, pinned). Config is
+      # detekt.yml; --build-upon-default-config is a CLI flag in 1.23
+      # (it is NOT a key in detekt.yml). Exits non-zero on findings.
+      - name: Install Detekt 1.23.8
+        run: |
+          curl -sSLo detekt.zip https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8.zip
+          unzip -q detekt.zip
+      - name: Detekt
+        run: detekt-cli-1.23.8/bin/detekt-cli --build-upon-default-config --input backend/src,gateway-service/src,eureka-server/src,resume-builder-service/src,libs/epitomejob-common/src --config detekt.yml
+
+  lint-web:
+    name: Lint (TypeScript — ESLint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Set up pnpm 10
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      # Existing `pnpm lint` script (web/package.json, config in
+      # web/eslint.config.mjs). --max-warnings 0 so the react-hooks
+      # warnings fail the build too — in this codebase they are real
+      # issues (set-state-in-effect, exhaustive-deps), not noise.
+      - name: ESLint
+        working-directory: web
+        run: pnpm exec eslint . --max-warnings 0

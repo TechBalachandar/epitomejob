@@ -11,5 +11,5 @@ data class CheckoutResponse(
   val checkoutSessionId: UUID,
   val provider: String,
   val checkoutUrl: String?,
-  val status: String
+  val status: String,
 )

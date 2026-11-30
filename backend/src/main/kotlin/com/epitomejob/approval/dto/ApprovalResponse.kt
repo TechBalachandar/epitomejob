@@ -12,13 +12,11 @@ data class ApprovalResponse(
   val payload: String,
   val status: String,
   val expiresAt: Instant,
-  val decidedAt: Instant?
+  val decidedAt: Instant?,
 ) {
-
   companion object {
     @JvmStatic
-    fun from(a: Approval): ApprovalResponse {
-      return ApprovalResponse(a.id, a.userId, a.action, a.payload, a.status, a.expiresAt, a.decidedAt)
-    }
+    fun from(a: Approval): ApprovalResponse =
+      ApprovalResponse(a.id, a.userId, a.action, a.payload, a.status, a.expiresAt, a.decidedAt)
   }
 }

@@ -30,7 +30,6 @@ import javax.crypto.SecretKey
  * there are no stubs to go stale (see the Nov 13 test-stub rule).
  */
 class JwtAuthFilterTest {
-
   companion object {
     private const val SECRET = "test-secret-that-is-long-enough-0123456789"
     private const val WRONG_SECRET = "a-different-test-secret-long-enough-0123456789"
@@ -38,46 +37,56 @@ class JwtAuthFilterTest {
 
   private val filter = JwtAuthFilter(JwtValidator(SECRET))
 
-  private fun mint(secret: String, subject: String, type: String?, ttlMs: Long): String {
+  private fun mint(
+    secret: String,
+    subject: String,
+    type: String?,
+    ttlMs: Long,
+  ): String {
     val key: SecretKey = Keys.hmacShaKeyFor(secret.toByteArray(StandardCharsets.UTF_8))
-    val builder = Jwts.builder()
-      .subject(subject)
-      .claim(JwtValidator.CLAIM_EMAIL, "a@example.com")
-      .claim(JwtValidator.CLAIM_ROLE, "ROLE_USER")
-      .issuedAt(Date())
-      .expiration(Date(System.currentTimeMillis() + ttlMs))
-      .signWith(key)
+    val builder =
+      Jwts
+        .builder()
+        .subject(subject)
+        .claim(JwtValidator.CLAIM_EMAIL, "a@example.com")
+        .claim(JwtValidator.CLAIM_ROLE, "ROLE_USER")
+        .issuedAt(Date())
+        .expiration(Date(System.currentTimeMillis() + ttlMs))
+        .signWith(key)
     if (type != null) {
       builder.claim(JwtValidator.CLAIM_TYPE, type)
     }
     return builder.compact()
   }
 
-  private fun validToken(): String =
-    mint(SECRET, UUID.randomUUID().toString(), null, 900_000L)
-
   /** Runs the filter and returns what the chain saw (or nothing, if blocked). */
-  private class Run(val exchange: MockServerWebExchange) {
+  private class Run(
+    val exchange: MockServerWebExchange,
+  ) {
     val chainInvoked = AtomicBoolean(false)
     val seenByChain = AtomicReference<ServerWebExchange>()
 
-    fun run(filter: JwtAuthFilter) {
-      val chain = GatewayFilterChain { e ->
-        chainInvoked.set(true)
-        seenByChain.set(e)
-        Mono.empty<Void>()
-      }
+    fun execute(filter: JwtAuthFilter) {
+      val chain =
+        GatewayFilterChain { e ->
+          chainInvoked.set(true)
+          seenByChain.set(e)
+          Mono.empty<Void>()
+        }
       filter.filter(exchange, chain).block()
     }
   }
 
-  private fun runOn(path: String, authHeader: String?): Run {
+  private fun runOn(
+    path: String,
+    authHeader: String?,
+  ): Run {
     val request = MockServerHttpRequest.get(path)
     if (authHeader != null) {
       request.header(TraceConstants.AUTHORIZATION_HEADER, authHeader)
     }
     val run = Run(MockServerWebExchange.from(request.build()))
-    run.run(filter)
+    run.execute(filter)
     return run
   }
 
@@ -99,7 +108,9 @@ class JwtAuthFilterTest {
     assertFalse(run.chainInvoked.get(), "request must not reach the downstream")
     assertEquals(HttpStatus.UNAUTHORIZED, run.exchange.response.statusCode)
     assertTrue(
-      run.exchange.response.headers.contentType?.toString()?.contains("application/json") == true
+      run.exchange.response.headers.contentType
+        ?.toString()
+        ?.contains("application/json") == true,
     )
   }
 
@@ -115,15 +126,20 @@ class JwtAuthFilterTest {
     val userId = UUID.randomUUID()
     val token = mint(SECRET, userId.toString(), null, 900_000L)
     // A spoofed X-User-Id from the client must be replaced, not trusted.
-    val request = MockServerHttpRequest.get("/profiles/me")
-      .header(TraceConstants.AUTHORIZATION_HEADER, "Bearer $token")
-      .header(TraceConstants.USER_ID_HEADER, "spoofed-id")
-      .build()
+    val request =
+      MockServerHttpRequest
+        .get("/profiles/me")
+        .header(TraceConstants.AUTHORIZATION_HEADER, "Bearer $token")
+        .header(TraceConstants.USER_ID_HEADER, "spoofed-id")
+        .build()
     val run = Run(MockServerWebExchange.from(request))
-    run.run(filter)
+    run.execute(filter)
 
     assertTrue(run.chainInvoked.get())
-    val headers = run.seenByChain.get().request.headers
+    val headers =
+      run.seenByChain
+        .get()
+        .request.headers
     assertEquals(userId.toString(), headers.getFirst(TraceConstants.USER_ID_HEADER))
     assertEquals("a@example.com", headers.getFirst(TraceConstants.USER_EMAIL_HEADER))
     assertEquals("ROLE_USER", headers.getFirst(TraceConstants.USER_ROLE_HEADER))
@@ -147,10 +163,13 @@ class JwtAuthFilterTest {
 
   @Test
   fun refreshTokenUsedAsApiCredentialIs401() {
-    val token = mint(
-      SECRET, UUID.randomUUID().toString(),
-      JwtValidator.TOKEN_TYPE_REFRESH, 900_000L
-    )
+    val token =
+      mint(
+        SECRET,
+        UUID.randomUUID().toString(),
+        JwtValidator.TOKEN_TYPE_REFRESH,
+        900_000L,
+      )
     val run = runOn("/profiles/me", "Bearer $token")
     assertFalse(run.chainInvoked.get())
     assertEquals(HttpStatus.UNAUTHORIZED, run.exchange.response.statusCode)

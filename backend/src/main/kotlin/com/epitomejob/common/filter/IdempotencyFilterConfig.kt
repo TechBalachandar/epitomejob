@@ -20,11 +20,10 @@ import org.springframework.context.annotation.Configuration
  */
 @Configuration
 class IdempotencyFilterConfig {
-
   @Bean
   fun idempotencyKeyFilterRegistration(
     idempotency: IdempotencyService,
-    mapper: ObjectMapper
+    mapper: ObjectMapper,
   ): FilterRegistrationBean<IdempotencyKeyFilter> {
     val registration = FilterRegistrationBean(IdempotencyKeyFilter(idempotency, mapper))
     registration.order = 2

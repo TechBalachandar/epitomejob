@@ -1,7 +1,7 @@
 package com.epitomejob.eureka
 
+import org.springframework.boot.SpringApplication
 import org.springframework.boot.autoconfigure.SpringBootApplication
-import org.springframework.boot.runApplication
 import org.springframework.cloud.netflix.eureka.server.EnableEurekaServer
 
 /**
@@ -17,5 +17,5 @@ import org.springframework.cloud.netflix.eureka.server.EnableEurekaServer
 class EurekaServerApplication
 
 fun main(args: Array<String>) {
-  runApplication<EurekaServerApplication>(*args)
+  SpringApplication.run(arrayOf(EurekaServerApplication::class.java), args)
 }

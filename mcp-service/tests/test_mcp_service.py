@@ -12,6 +12,7 @@ Mac/compose job, not a unit test.
 from __future__ import annotations
 
 import time
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -46,7 +47,7 @@ def test_token_cache_ttl_is_15_minutes() -> None:
 
 async def test_sse_rejects_missing_bearer_token() -> None:
     app = server_mod.create_app()
-    transport = httpx.ASGITransport(app=app)
+    transport = httpx.ASGITransport(app=cast(Any, app))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         resp = await client.get("/sse")
         assert resp.status_code == 401
@@ -59,7 +60,7 @@ async def test_sse_rejects_empty_bearer_and_non_sse_passes_through() -> None:
     # A request with no Authorization header at all, on a non-/sse path,
     # must NOT get the 401 (middleware only guards /sse).
     app = server_mod.create_app()
-    transport = httpx.ASGITransport(app=app)
+    transport = httpx.ASGITransport(app=cast(Any, app))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         resp = await client.get("/")
         assert resp.status_code != 401

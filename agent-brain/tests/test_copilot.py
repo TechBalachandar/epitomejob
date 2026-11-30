@@ -6,8 +6,8 @@ Fake LLM only — no Ollama, no Java, no Temporal, no Postgres.
 from __future__ import annotations
 
 import json
+from typing import cast
 
-import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main_mod
@@ -17,10 +17,7 @@ from app.main import app
 from tests.fakes import USER_ID
 
 AUTH = {"Authorization": "Bearer test-token"}
-JD = (
-    "Senior Java Developer — Spring Boot, Kafka, PostgreSQL, Azure. "
-    "Lead a team of engineers and ship banking APIs."
-)
+JD = "Senior Java Developer — Spring Boot, Kafka, PostgreSQL, Azure. Lead a team of engineers and ship banking APIs."
 RESUME_STATE = {
     "name": "Balachandar Jeldi",
     "summary": "Java developer with 17 years of experience.",
@@ -44,7 +41,7 @@ def _valid_reply(n: int = 4, keywords: list[str] | None = None) -> str:
         _option(
             i + 1,
             tags[i],
-            [f"Led Spring Boot migration serving [N+ users], cutting latency by [X%]."],
+            ["Led Spring Boot migration serving [N+ users], cutting latency by [X%]."],
             keywords,
         )
         for i in range(n)
@@ -111,8 +108,12 @@ async def test_copilot_returns_valid_schema_and_uses_temperature_zero() -> None:
     llm = FakeCopilotLLM([_valid_reply(4)])
     result = await run_copilot("experience_item_2", "Led Spring Boot migration.", JD, RESUME_STATE, llm)  # type: ignore[arg-type]
     assert set(result) == {
-        "ui_message", "active_section", "action_type",
-        "options", "rendered_patch", "suggested_next_step",
+        "ui_message",
+        "active_section",
+        "action_type",
+        "options",
+        "rendered_patch",
+        "suggested_next_step",
     }
     assert result["active_section"] == "experience_item_2"
     assert result["action_type"] == "PRESENT_OPTIONS"
@@ -177,17 +178,21 @@ async def test_copilot_selection_returns_populated_patch() -> None:
     ctx = json.dumps({"select_option": 2, "notes": "Led Spring Boot migration."})
     result = await run_copilot("experience_item_2", ctx, JD, RESUME_STATE, llm)  # type: ignore[arg-type]
     assert result["action_type"] == "APPLY_SELECTION"
-    patch = result["rendered_patch"]  # type: ignore[assignment]
+    patch = cast(dict[str, object], result["rendered_patch"])
     assert patch["target_block_id"] == "experience_item_2"
     assert patch["applied_content"] is not None
-    assert "Spring Boot migration" in patch["applied_content"]
+    assert "Spring Boot migration" in cast(str, patch["applied_content"])
     assert patch["applied_content"] == result["options"][1]["content"][0]  # type: ignore[index]
 
 
 async def test_copilot_selection_in_free_text_also_applies() -> None:
     llm = FakeCopilotLLM([_valid_reply(3)])
     result = await run_copilot(
-        "summary", 'Please use "select_option": 3 for my summary.', JD, RESUME_STATE, llm  # type: ignore[arg-type]
+        "summary",
+        'Please use "select_option": 3 for my summary.',
+        JD,
+        RESUME_STATE,
+        llm,  # type: ignore[arg-type]
     )
     assert result["action_type"] == "APPLY_SELECTION"
     assert result["rendered_patch"]["applied_content"] is not None  # type: ignore[index]
@@ -231,13 +236,9 @@ def test_copilot_endpoint_rejects_bad_token(monkeypatch) -> None:  # type: ignor
 
 def test_copilot_endpoint_rejects_empty_fields(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setattr(main_mod, "validate_token", _fake_validate)
-    resp = _client().post(
-        "/resume-builder/copilot", json=_copilot_body(active_section="  "), headers=AUTH
-    )
+    resp = _client().post("/resume-builder/copilot", json=_copilot_body(active_section="  "), headers=AUTH)
     assert resp.status_code == 400
-    resp = _client().post(
-        "/resume-builder/copilot", json=_copilot_body(user_context=""), headers=AUTH
-    )
+    resp = _client().post("/resume-builder/copilot", json=_copilot_body(user_context=""), headers=AUTH)
     assert resp.status_code == 400
 
 
@@ -248,8 +249,12 @@ def test_copilot_endpoint_returns_copilot_json_verbatim(monkeypatch) -> None:  #
     assert resp.status_code == 200
     body = resp.json()
     assert set(body) == {
-        "ui_message", "active_section", "action_type",
-        "options", "rendered_patch", "suggested_next_step",
+        "ui_message",
+        "active_section",
+        "action_type",
+        "options",
+        "rendered_patch",
+        "suggested_next_step",
     }
     assert body["action_type"] == "PRESENT_OPTIONS"
     assert len(body["options"]) == 4

@@ -26,7 +26,6 @@ import java.util.UUID
 @WebMvcTest(MatchingController::class)
 @Import(SecurityConfig::class)
 class MatchingControllerTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
     private val JOB_ID: UUID = UUID.randomUUID()
@@ -49,17 +48,30 @@ class MatchingControllerTest {
   }
 
   private fun match(): MatchDto {
-    val job = JobDto(
-      JOB_ID, "Senior Software Engineer, Backend (Java)",
-      "Northwind Health Systems", "Reston, VA", "Hybrid", 145000, 175000, "USD",
-      true, listOf("Java 21", "Spring Boot", "Kafka"), "Backend APIs.", "Backend",
-      Instant.parse("2026-11-10T09:00:00Z"), "LINKEDIN",
-      "https://www.linkedin.com/jobs/search/?keywords=Backend%20Engineer"
-    )
+    val job =
+      JobDto(
+        JOB_ID,
+        "Senior Software Engineer, Backend (Java)",
+        "Northwind Health Systems",
+        "Reston, VA",
+        "Hybrid",
+        145000,
+        175000,
+        "USD",
+        true,
+        listOf("Java 21", "Spring Boot", "Kafka"),
+        "Backend APIs.",
+        "Backend",
+        Instant.parse("2026-11-10T09:00:00Z"),
+        "LINKEDIN",
+        "https://www.linkedin.com/jobs/search/?keywords=Backend%20Engineer",
+      )
     return MatchDto(
-      job, 82,
+      job,
+      82,
       listOf(MatchReasonDto("Skills: Java 21, Spring Boot, Kafka (+38)", 38)),
-      listOf("Missing skill: Azure"), "RESUME"
+      listOf("Missing skill: Azure"),
+      "RESUME",
     )
   }
 
@@ -68,13 +80,15 @@ class MatchingControllerTest {
     authenticate()
     Mockito.`when`(service.matchesForMe(null)).thenReturn(listOf(match()))
 
-    mockMvc.perform(get("/matches/me").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/matches/me").header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$[0].score").value(82))
       .andExpect(jsonPath("$[0].source").value("RESUME"))
       .andExpect(jsonPath("$[0].job.source").value("LINKEDIN"))
-      .andExpect(jsonPath("$[0].job.sourceUrl").value("https://www.linkedin.com/jobs/search/?keywords=Backend%20Engineer"))
-      .andExpect(jsonPath("$[0].gaps[0]").value("Missing skill: Azure"))
+      .andExpect(
+        jsonPath("$[0].job.sourceUrl").value("https://www.linkedin.com/jobs/search/?keywords=Backend%20Engineer"),
+      ).andExpect(jsonPath("$[0].gaps[0]").value("Missing skill: Azure"))
   }
 
   @Test
@@ -83,7 +97,8 @@ class MatchingControllerTest {
     val resumeId = UUID.randomUUID()
     Mockito.`when`(service.matchesForMe(resumeId)).thenReturn(listOf(match()))
 
-    mockMvc.perform(get("/matches/me?resumeId=" + resumeId).header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/matches/me?resumeId=" + resumeId).header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$[0].score").value(82))
   }
@@ -94,7 +109,8 @@ class MatchingControllerTest {
     val resumeId = UUID.randomUUID()
     Mockito.`when`(service.matchForJob(JOB_ID, resumeId)).thenReturn(match())
 
-    mockMvc.perform(get("/matches/" + JOB_ID + "?resumeId=" + resumeId).header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/matches/" + JOB_ID + "?resumeId=" + resumeId).header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.job.id").value(JOB_ID.toString()))
   }
@@ -104,7 +120,8 @@ class MatchingControllerTest {
     authenticate()
     Mockito.`when`(service.matchForJob(JOB_ID, null)).thenReturn(match())
 
-    mockMvc.perform(get("/matches/" + JOB_ID).header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/matches/" + JOB_ID).header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.job.id").value(JOB_ID.toString()))
   }
@@ -112,10 +129,12 @@ class MatchingControllerTest {
   @Test
   fun matchForMissingJobIs404() {
     authenticate()
-    Mockito.`when`(service.matchForJob(JOB_ID, null))
+    Mockito
+      .`when`(service.matchForJob(JOB_ID, null))
       .thenThrow(ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"))
 
-    mockMvc.perform(get("/matches/" + JOB_ID).header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/matches/" + JOB_ID).header("Authorization", "Bearer test-token"))
       .andExpect(status().isNotFound())
   }
 }

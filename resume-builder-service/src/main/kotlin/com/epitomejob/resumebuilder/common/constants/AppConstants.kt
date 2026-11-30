@@ -9,7 +9,6 @@ package com.epitomejob.resumebuilder.common.constants
  * this service is standalone, so it carries its own copy.)
  */
 object AppConstants {
-
   /** HTTP / tracing. */
   object Http {
     const val AUTHORIZATION_HEADER = "Authorization"
@@ -56,7 +55,7 @@ object AppConstants {
     const val FORMAT_DOCX = "docx"
     const val PDF_CONTENT_TYPE = "application/pdf"
     const val DOCX_CONTENT_TYPE =
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   }
 
   /** Downstream calls (agent-brain copilot proxy + monolith resume upload). */

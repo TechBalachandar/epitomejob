@@ -26,7 +26,6 @@ import java.util.UUID
 
 @ExtendWith(MockitoExtension::class)
 class MatchingServiceTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
   }
@@ -50,26 +49,39 @@ class MatchingServiceTest {
       UsernamePasswordAuthenticationToken(USER_ID.toString(), null, listOf())
   }
 
-  private fun service(): MatchingService {
-    return MatchingService(jobs, profiles, resumes)
-  }
+  private fun service(): MatchingService = MatchingService(jobs, profiles, resumes)
 
-  private fun job(
-    sponsors: Boolean,
-    location: String,
-    workType: String,
+  /** Test fixture inputs for [job]; a spec object keeps the factory to one argument. */
+  private data class JobSpec(
+    val sponsors: Boolean,
+    val location: String,
+    val workType: String,
+    val min: Int?,
+    val max: Int?,
+    val skills: List<String>,
+  )
+
+  private fun job(spec: JobSpec): Job =
+    Job(
+      "Senior Software Engineer, Backend (Java)",
+      "Northwind Health Systems",
+      spec.location,
+      spec.workType,
+      spec.min,
+      spec.max,
+      spec.sponsors,
+      spec.skills,
+      "Backend APIs in Java.",
+      "Backend",
+      Instant.parse("2026-11-10T09:00:00Z"),
+    )
+
+  private fun profile(
+    location: String?,
+    workType: String?,
     min: Int?,
     max: Int?,
-    skills: List<String>
-  ): Job {
-    return Job(
-      "Senior Software Engineer, Backend (Java)", "Northwind Health Systems",
-      location, workType, min, max, sponsors, skills, "Backend APIs in Java.", "Backend",
-      Instant.parse("2026-11-10T09:00:00Z")
-    )
-  }
-
-  private fun profile(location: String?, workType: String?, min: Int?, max: Int?): Profile {
+  ): Profile {
     val p = Profile(USER_ID)
     p.location = location
     p.workType = workType
@@ -85,22 +97,33 @@ class MatchingServiceTest {
     return r
   }
 
-  private fun stubCandidate(p: Profile?, r: Resume?) {
+  private fun stubCandidate(
+    p: Profile?,
+    r: Resume?,
+  ) {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.ofNullable(p))
-    Mockito.`when`(resumes.findByUserIdOrderByCreatedAtDesc(USER_ID))
+    Mockito
+      .`when`(resumes.findByUserIdOrderByCreatedAtDesc(USER_ID))
       .thenReturn(if (r == null) emptyList() else listOf(r))
   }
 
   @Test
   fun fullMatchScores100FromResume() {
     authenticate()
-    val j = job(
-      true, "Reston, VA", "Hybrid", 145000, 175000,
-      listOf("Java 21", "Spring Boot", "Kafka")
-    )
+    val j =
+      job(
+        JobSpec(
+          true,
+          "Reston, VA",
+          "Hybrid",
+          145000,
+          175000,
+          listOf("Java 21", "Spring Boot", "Kafka"),
+        ),
+      )
     stubCandidate(
       profile("Reston, VA", "Hybrid", 140000, 180000),
-      readyResume("Java 21 developer with Spring Boot and Kafka experience.")
+      readyResume("Java 21 developer with Spring Boot and Kafka experience."),
     )
     Mockito.`when`(jobs.findAll()).thenReturn(listOf(j))
 
@@ -116,7 +139,7 @@ class MatchingServiceTest {
   @Test
   fun noResumeUsesProfileSourceAndPartialCreditForUnsetFields() {
     authenticate()
-    val j = job(false, "McLean, VA", "Onsite", 120000, 150000, listOf("Java", "Oracle"))
+    val j = job(JobSpec(false, "McLean, VA", "Onsite", 120000, 150000, listOf("Java", "Oracle")))
     stubCandidate(null, null)
     Mockito.`when`(jobs.findAll()).thenReturn(listOf(j))
 
@@ -130,17 +153,17 @@ class MatchingServiceTest {
     assertTrue(match.gaps.contains("Location: McLean, VA"))
     assertTrue(match.gaps.contains("No H-1B sponsorship listed"))
     assertTrue(
-      match.reasons.any { it.label == "Work type not set — partial credit" && it.points == 5 }
+      match.reasons.any { it.label == "Work type not set — partial credit" && it.points == 5 },
     )
     assertTrue(
-      match.reasons.any { it.label == "Salary preference not set — partial credit" && it.points == 7 }
+      match.reasons.any { it.label == "Salary preference not set — partial credit" && it.points == 7 },
     )
   }
 
   @Test
   fun remoteJobMatchesAnyLocationAndSalaryBelowMinimumIsAGap() {
     authenticate()
-    val j = job(false, "Remote (US)", "Remote", 100000, 150000, listOf("Python"))
+    val j = job(JobSpec(false, "Remote (US)", "Remote", 100000, 150000, listOf("Python")))
     stubCandidate(profile("Reston, VA", "Onsite", 200000, 220000), null)
     Mockito.`when`(jobs.findAll()).thenReturn(listOf(j))
 
@@ -156,10 +179,10 @@ class MatchingServiceTest {
   @Test
   fun salaryOverlapGivesPartialCredit() {
     authenticate()
-    val j = job(true, "Remote (US)", "Hybrid", 140000, 155000, listOf("Python"))
+    val j = job(JobSpec(true, "Remote (US)", "Hybrid", 140000, 155000, listOf("Python")))
     stubCandidate(
       profile("Reston, VA", "Hybrid", 150000, 160000),
-      readyResume("Python developer.")
+      readyResume("Python developer."),
     )
     Mockito.`when`(jobs.findAll()).thenReturn(listOf(j))
 
@@ -168,14 +191,14 @@ class MatchingServiceTest {
     // skills 50 + location 10 + work type 10 + salary 7 + sponsorship 15 = 92
     assertEquals(92, match.score)
     assertTrue(
-      match.reasons.any { it.label == "Salary ranges overlap (+7)" && it.points == 7 }
+      match.reasons.any { it.label == "Salary ranges overlap (+7)" && it.points == 7 },
     )
   }
 
   @Test
   fun skillMatchesOnFirstToken() {
     authenticate()
-    val j = job(true, "Remote (US)", "Remote", 100000, 200000, listOf("Spring Boot"))
+    val j = job(JobSpec(true, "Remote (US)", "Remote", 100000, 200000, listOf("Spring Boot")))
     // Candidate mentions only "spring", the first token of "Spring Boot".
     val svc = service()
     val candidate = MatchingService.Candidate(null, "spring developer", "PROFILE")
@@ -189,11 +212,11 @@ class MatchingServiceTest {
   @Test
   fun matchesAreSortedScoreDesc() {
     authenticate()
-    val low = job(false, "McLean, VA", "Onsite", 120000, 150000, listOf("Cobol"))
-    val high = job(true, "Remote (US)", "Remote", 100000, 200000, listOf("Java"))
+    val low = job(JobSpec(false, "McLean, VA", "Onsite", 120000, 150000, listOf("Cobol")))
+    val high = job(JobSpec(true, "Remote (US)", "Remote", 100000, 200000, listOf("Java")))
     stubCandidate(
       profile("Reston, VA", "Remote", 100000, 200000),
-      readyResume("Java developer.")
+      readyResume("Java developer."),
     )
     Mockito.`when`(jobs.findAll()).thenReturn(listOf(low, high))
 
@@ -206,7 +229,7 @@ class MatchingServiceTest {
   @Test
   fun profileSkillRaisesScoreForMatchingJob() {
     authenticate()
-    val j = job(true, "Remote (US)", "Remote", 100000, 200000, listOf("LangGraph"))
+    val j = job(JobSpec(true, "Remote (US)", "Remote", 100000, 200000, listOf("LangGraph")))
     Mockito.`when`(jobs.findAll()).thenReturn(listOf(j))
 
     val withoutSkill = profile("Reston, VA", "Remote", 100000, 200000)
@@ -224,7 +247,7 @@ class MatchingServiceTest {
     assertEquals(100, scoreWithSkill)
     assertTrue(
       scoreWithSkill > scoreWithoutSkill,
-      "adding a matching profile skill must raise the score, all else equal"
+      "adding a matching profile skill must raise the score, all else equal",
     )
   }
 
@@ -234,29 +257,41 @@ class MatchingServiceTest {
     val jobId = UUID.randomUUID()
     Mockito.`when`(jobs.findById(jobId)).thenReturn(Optional.empty())
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().matchForJob(jobId, null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().matchForJob(jobId, null)
+      }
     assertEquals(404, ex.statusCode.value())
   }
 
   // ---- W6 contract §2c: per-resume matching ----
 
-  private fun jobWithSkills(title: String, skills: List<String>): Job {
-    return Job(
-      title, "Northwind Health Systems", "Remote (US)", "Remote",
-      100000, 200000, true, skills, "Remote role.", "Backend",
-      Instant.parse("2026-11-10T09:00:00Z")
+  private fun jobWithSkills(
+    title: String,
+    skills: List<String>,
+  ): Job =
+    Job(
+      title,
+      "Northwind Health Systems",
+      "Remote (US)",
+      "Remote",
+      100000,
+      200000,
+      true,
+      skills,
+      "Remote role.",
+      "Backend",
+      Instant.parse("2026-11-10T09:00:00Z"),
     )
-  }
 
   @Test
   fun differentResumesGiveDifferentTopMatches() {
     authenticate()
-    val javaJob = jobWithSkills(
-      "Senior Software Engineer, Backend (Java)",
-      listOf("Java", "Spring Boot")
-    )
+    val javaJob =
+      jobWithSkills(
+        "Senior Software Engineer, Backend (Java)",
+        listOf("Java", "Spring Boot"),
+      )
     val androidJob = jobWithSkills("Senior Android Engineer", listOf("Kotlin", "Android"))
     // Profile is skill-free and identical for both calls, so only the resume
     // text can move the scores: non-skill points are equal (50) for both jobs.
@@ -287,9 +322,10 @@ class MatchingServiceTest {
     // or the jobs are ever read, so stubbing them would be unused.
     Mockito.`when`(resumes.findById(someoneElses.id)).thenReturn(Optional.of(someoneElses))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().matchesForMe(someoneElses.id)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().matchesForMe(someoneElses.id)
+      }
     assertEquals(404, ex.statusCode.value())
   }
 
@@ -299,9 +335,10 @@ class MatchingServiceTest {
     val missing = UUID.randomUUID()
     Mockito.`when`(resumes.findById(missing)).thenReturn(Optional.empty())
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().matchesForMe(missing)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().matchesForMe(missing)
+      }
     assertEquals(404, ex.statusCode.value())
   }
 
@@ -320,25 +357,28 @@ class MatchingServiceTest {
   @Test
   fun matchesForMeWithoutResumeIdUsesLatestReadyResume() {
     authenticate()
-    val javaJob = jobWithSkills(
-      "Senior Software Engineer, Backend (Java)",
-      listOf("Java", "Spring Boot")
-    )
+    val javaJob =
+      jobWithSkills(
+        "Senior Software Engineer, Backend (Java)",
+        listOf("Java", "Spring Boot"),
+      )
     val androidJob = jobWithSkills("Senior Android Engineer", listOf("Kotlin", "Android"))
     val p = profile("Reston, VA", "Remote", 100000, 200000)
     // List is newest-first: the Android resume is the latest READY one.
     val latest = readyResume("Kotlin Android developer, Jetpack Compose.")
     val older = readyResume("Java Spring Boot developer.")
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.of(p))
-    Mockito.`when`(resumes.findByUserIdOrderByCreatedAtDesc(USER_ID))
+    Mockito
+      .`when`(resumes.findByUserIdOrderByCreatedAtDesc(USER_ID))
       .thenReturn(listOf(latest, older))
     Mockito.`when`(jobs.findAll()).thenReturn(listOf(javaJob, androidJob))
 
     val matches = service().matchesForMe(null)
 
     assertEquals(
-      androidJob.id, matches[0].job.id,
-      "no resumeId must still use the latest READY resume"
+      androidJob.id,
+      matches[0].job.id,
+      "no resumeId must still use the latest READY resume",
     )
     assertEquals(100, matches[0].score)
   }
@@ -346,10 +386,11 @@ class MatchingServiceTest {
   @Test
   fun matchForJobWithResumeIdUsesThatResume() {
     authenticate()
-    val javaJob = jobWithSkills(
-      "Senior Software Engineer, Backend (Java)",
-      listOf("Java", "Spring Boot")
-    )
+    val javaJob =
+      jobWithSkills(
+        "Senior Software Engineer, Backend (Java)",
+        listOf("Java", "Spring Boot"),
+      )
     val androidJob = jobWithSkills("Senior Android Engineer", listOf("Kotlin", "Android"))
     val p = profile("Reston, VA", "Remote", 100000, 200000)
     val androidResume = readyResume("Kotlin Android developer, Jetpack Compose.")

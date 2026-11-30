@@ -16,22 +16,35 @@ import java.time.Instant
 import java.util.UUID
 
 class MatchScoreCacheTest {
-
-  private val mapper: ObjectMapper = ObjectMapper()
-    .registerModule(KotlinModule.Builder().build())
-    .registerModule(JavaTimeModule())
+  private val mapper: ObjectMapper =
+    ObjectMapper()
+      .registerModule(KotlinModule.Builder().build())
+      .registerModule(JavaTimeModule())
 
   private val userId: UUID = UUID.randomUUID()
   private val resumeId: UUID = UUID.randomUUID()
 
   private fun match(score: Int): MatchDto {
-    val job = Job(
-      "Backend Engineer", "Northwind", "Reston, VA", "Hybrid", 120000, 160000, true,
-      listOf("Java"), "Summary.", "Backend", Instant.parse("2026-11-10T09:00:00Z")
-    )
+    val job =
+      Job(
+        "Backend Engineer",
+        "Northwind",
+        "Reston, VA",
+        "Hybrid",
+        120000,
+        160000,
+        true,
+        listOf("Java"),
+        "Summary.",
+        "Backend",
+        Instant.parse("2026-11-10T09:00:00Z"),
+      )
     return MatchDto(
-      JobDto.from(job), score, listOf(MatchReasonDto("Skills: Java (+50)", 50)),
-      listOf("Missing skill: Kafka"), "resume"
+      JobDto.from(job),
+      score,
+      listOf(MatchReasonDto("Skills: Java (+50)", 50)),
+      listOf("Missing skill: Kafka"),
+      "resume",
     )
   }
 
@@ -40,8 +53,16 @@ class MatchScoreCacheTest {
     val cache = MatchScoreCache(InMemoryJsonCache(), mapper)
     var loads = 0
 
-    val first = cache.matchesForMe(userId, resumeId) { ++loads; listOf(match(80)) }
-    val second = cache.matchesForMe(userId, resumeId) { ++loads; listOf(match(80)) }
+    val first =
+      cache.matchesForMe(userId, resumeId) {
+        ++loads
+        listOf(match(80))
+      }
+    val second =
+      cache.matchesForMe(userId, resumeId) {
+        ++loads
+        listOf(match(80))
+      }
 
     assertEquals(1, loads)
     assertEquals(80, first[0].score)
@@ -61,14 +82,26 @@ class MatchScoreCacheTest {
     val backing = InMemoryJsonCache()
     val cache = MatchScoreCache(backing, mapper)
     var loads = 0
-    cache.matchesForMe(userId, null) { ++loads; listOf(match(70)) }
-    cache.matchesForMe(userId, resumeId) { ++loads; listOf(match(80)) }
+    cache.matchesForMe(userId, null) {
+      ++loads
+      listOf(match(70))
+    }
+    cache.matchesForMe(userId, resumeId) {
+      ++loads
+      listOf(match(80))
+    }
     assertEquals(2, loads)
 
     cache.evictForUser(userId)
 
-    cache.matchesForMe(userId, null) { ++loads; listOf(match(70)) }
-    cache.matchesForMe(userId, resumeId) { ++loads; listOf(match(80)) }
+    cache.matchesForMe(userId, null) {
+      ++loads
+      listOf(match(70))
+    }
+    cache.matchesForMe(userId, resumeId) {
+      ++loads
+      listOf(match(80))
+    }
     assertEquals(4, loads, "both entries must recompute after eviction")
   }
 
@@ -77,9 +110,15 @@ class MatchScoreCacheTest {
     val cache = MatchScoreCache(InMemoryJsonCache(), mapper)
     val other = UUID.randomUUID()
     var loads = 0
-    cache.matchesForMe(other, null) { ++loads; listOf(match(70)) }
+    cache.matchesForMe(other, null) {
+      ++loads
+      listOf(match(70))
+    }
     cache.evictForUser(userId)
-    cache.matchesForMe(other, null) { ++loads; listOf(match(70)) }
+    cache.matchesForMe(other, null) {
+      ++loads
+      listOf(match(70))
+    }
     assertEquals(1, loads, "another user's entry must survive the eviction")
   }
 

@@ -4,9 +4,9 @@ import com.epitomejob.coach.service.AgentBrainClient
 import com.epitomejob.coach.service.CoachService
 import com.epitomejob.common.exception.AgentUnavailableException
 import com.epitomejob.common.security.SecurityConfig
-import com.epitomejob.identity.service.JwtService
 import com.epitomejob.identity.model.Role
 import com.epitomejob.identity.model.User
+import com.epitomejob.identity.service.JwtService
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
@@ -35,17 +35,17 @@ import java.util.UUID
 @TestConfiguration
 class RealJwtTestConfig {
   @Bean
-  fun jwtService(): JwtService = JwtService(
-    "test-secret-that-is-at-least-32-chars-long!!",
-    3600000L,
-    7200000L
-  )
+  fun jwtService(): JwtService =
+    JwtService(
+      "test-secret-that-is-at-least-32-chars-long!!",
+      3600000L,
+      7200000L,
+    )
 }
 
 @WebMvcTest(CoachController::class)
 @Import(SecurityConfig::class, CoachService::class, RealJwtTestConfig::class)
 class CoachControllerTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
     private const val AGENT_BODY =
@@ -76,13 +76,13 @@ class CoachControllerTest {
     whenever(agentBrain.chat(eq("find me a job"), eq(USER_ID), eq("Bearer $authToken")))
       .thenReturn(ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(AGENT_BODY))
 
-    mockMvc.perform(
-      post("/coach/chat")
-        .header("Authorization", "Bearer $authToken")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"message\":\"find me a job\"}")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        post("/coach/chat")
+          .header("Authorization", "Bearer $authToken")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"message\":\"find me a job\"}"),
+      ).andExpect(status().isOk())
       .andExpect(content().contentType(MediaType.APPLICATION_JSON))
       .andExpect(content().json(AGENT_BODY))
   }
@@ -92,18 +92,19 @@ class CoachControllerTest {
     authenticate()
     whenever(agentBrain.chat(any(), any(), any()))
       .thenReturn(
-        ResponseEntity.status(401)
+        ResponseEntity
+          .status(401)
           .contentType(MediaType.APPLICATION_JSON)
-          .body("{\"code\":\"UNAUTHORIZED\",\"message\":\"bad token\"}")
+          .body("{\"code\":\"UNAUTHORIZED\",\"message\":\"bad token\"}"),
       )
 
-    mockMvc.perform(
-      post("/coach/chat")
-        .header("Authorization", "Bearer $authToken")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"message\":\"hi\"}")
-    )
-      .andExpect(status().isUnauthorized())
+    mockMvc
+      .perform(
+        post("/coach/chat")
+          .header("Authorization", "Bearer $authToken")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"message\":\"hi\"}"),
+      ).andExpect(status().isUnauthorized())
       .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
   }
 
@@ -113,13 +114,13 @@ class CoachControllerTest {
     whenever(agentBrain.chat(any(), any(), any()))
       .thenThrow(AgentUnavailableException(RuntimeException("refused")))
 
-    mockMvc.perform(
-      post("/coach/chat")
-        .header("Authorization", "Bearer $authToken")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"message\":\"hi\"}")
-    )
-      .andExpect(status().isBadGateway())
+    mockMvc
+      .perform(
+        post("/coach/chat")
+          .header("Authorization", "Bearer $authToken")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"message\":\"hi\"}"),
+      ).andExpect(status().isBadGateway())
       .andExpect(jsonPath("$.code").value("AGENT_UNAVAILABLE"))
       .andExpect(jsonPath("$.message").value("Coach agent is not reachable"))
   }
@@ -128,22 +129,22 @@ class CoachControllerTest {
   fun chatWithBlankMessageIs400() {
     authenticate()
 
-    mockMvc.perform(
-      post("/coach/chat")
-        .header("Authorization", "Bearer $authToken")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"message\":\"   \"}")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        post("/coach/chat")
+          .header("Authorization", "Bearer $authToken")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"message\":\"   \"}"),
+      ).andExpect(status().isBadRequest())
   }
 
   @Test
   fun chatWithoutTokenIsForbidden() {
-    mockMvc.perform(
-      post("/coach/chat")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"message\":\"hi\"}")
-    )
-      .andExpect(status().isForbidden())
+    mockMvc
+      .perform(
+        post("/coach/chat")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"message\":\"hi\"}"),
+      ).andExpect(status().isForbidden())
   }
 }

@@ -14,7 +14,7 @@ EpitomeJob is an AI career assistant for job seekers. A user uploads a resume, t
 |---|---|
 | Product scope, users, and core journeys | Exact REST request/response JSON per endpoint |
 | 14 microservices, their responsibilities and modules | Class diagrams, package structure per service |
-| How services talk (sync vs async), and why | Exact Kafka topics, event schemas, retry policies |
+| How services talk (sync vs async), and why | Exact Temporal workflow / activity contracts, retry policies |
 | Data per service, and the RAG / vector strategy | Exact Postgres table schemas, indexes, migrations |
 | Security, approval gate, and audit model | Exact JWT claims, RBAC matrix per endpoint |
 | Scale, availability, reliability, observability | SLO numbers per service, alert thresholds |
@@ -50,9 +50,9 @@ See the two images delivered with this design:
 - `epitomejob-modules-diagram.png` — the 5 modules inside each of the 14 services.
 
 **Reading the figure top to bottom (one request flows down):**
-Android (Kotlin/Compose, MVVM) + Web + Recruiter Portal → Spring Cloud Gateway (routing, rate limit) + Identity Service (OAuth2/OIDC, JWT, Entra ID, MFA) → core Spring Boot services (one Postgres DB per service) → Spring AI + LangGraph (agent brain) + Temporal (durable workflows) + Kafka/Redis (events, cache) → Postgres + pgvector + Blob + Azure AI Search → Docker/kind locally, AKS in Azure, observed with OTel/Grafana/LangSmith.
+Android (Kotlin/Compose, MVVM) + Web + Recruiter Portal → Spring Cloud Gateway (routing, rate limit) + Identity Service (OAuth2/OIDC, JWT, Entra ID, MFA) → core Spring Boot services (one Postgres DB per service) → Spring AI + LangGraph (agent brain) + Temporal (durable workflows) + Redis (cache) → Postgres + pgvector + Blob + Azure AI Search → Docker/kind locally, AKS in Azure, observed with OTel/Grafana/LangSmith.
 
-**The safety control, in the middle of the flow:** no AI write — no application, no message, no resume change — runs without a human approval. The Coach Agent proposes, the user taps Approve/Reject on their phone, the Approval record is idempotent and expires in 24h, and the action is audit-logged on Kafka.
+**The safety control, in the middle of the flow:** no AI write — no application, no message, no resume change — runs without a human approval. The Coach Agent proposes, the user taps Approve/Reject on their phone, the Approval record is idempotent and expires in 24h, and the action is audit-logged (Billing & Analytics owns audit, as a Postgres write).
 
 ## 5. Services — responsibility and owner of data
 
@@ -73,7 +73,7 @@ Android (Kotlin/Compose, MVVM) + Web + Recruiter Portal → Spring Cloud Gateway
 | 13 | Notification Service | Email/push/SMS, templates, delivery log | Applications |
 | 14 | Billing & Analytics | Plans, Stripe, usage, evals, audit, metrics | Resume content |
 
-**Rule:** one service, one database. Services talk over REST (sync, user-facing) or Kafka events (async, side effects). No service reads another service's database directly.
+**Rule:** one service, one database. Services talk over REST (sync, user-facing); durable async side effects run as Temporal workflows, not on an event bus. No service reads another service's database directly.
 
 ## 6. Key APIs (HLD level — names only, contracts in LLD)
 - `POST /resumes` — upload, parse, embed (async: returns job id, poll status)
@@ -92,7 +92,7 @@ Android (Kotlin/Compose, MVVM) + Web + Recruiter Portal → Spring Cloud Gateway
 - **Blob Storage** — resume PDFs/DOCX, interview audio, course docs.
 - **Azure AI Search** — managed search option for jobs/docs; pgvector is the local-first default.
 - **Redis** — cache for match results and session data; rate-limit counters.
-- **Kafka** — `application.approved`, `resume.parsed`, `match.computed`, `audit.*` — with the outbox pattern so an event is never lost if a service crashes mid-write.
+- **Kafka — removed 2026-11-29 (P5-3 decision):** provisioned but never used — no producer, consumer, or topic ever shipped — so the broker was removed from compose. Async side effects run on Temporal workflows instead; audit is a Postgres write, not an event.
 - **PII rule:** resume text and contact details are redacted in logs and audit trails; only the owning service stores raw PII.
 
 ## 8. The AI system — agents, MCP, RAG
@@ -114,18 +114,18 @@ Android (Kotlin/Compose, MVVM) + Web + Recruiter Portal → Spring Cloud Gateway
 - Stateless services → scale horizontally on Kubernetes (HPA on CPU + queue depth).
 - Matching and RAG are the hot paths — cache match results in Redis, pre-compute embeddings on resume upload, not on search.
 - Temporal makes long workflows durable: a 30-day plan, a scheduled job alert, or a pending approval survives a restart.
-- Async work (parsing, embedding, notifications) is never in the user-facing request path — it runs on Kafka, with retries and a dead-letter queue.
+- Async work (parsing, embedding, notifications) is never in the user-facing request path — it runs on Temporal workflows, with retries.
 - **v1 targets (honest, not marketing):** 1,000 users, 10k resumes, 100k jobs indexed, p95 match < 2s (cached) / < 8s (cold). Scale numbers are revisited after v1 traffic, not guessed now.
 
 **Measured today (2026-11-28, single user, local compose — the baseline everything is judged against):** gateway rate limit 10 req/s per user (burst 20); backend peak ~50 TPS on the load test; coach p95 ~30s (Ollama-bound, not network-bound); Adzuna live feed capped at 100 calls/day by the free tier. Real traffic is < 1 req/s — one user, one browser. Every number above is a ceiling the system has already demonstrated, not a forecast.
 
-**Scale-out trigger (when to add the second replica — not before):** sustained load above 10 req/s, or the first real multi-user traffic, whichever comes first. At that point the gateway, backend, agent-brain, resume-builder and web go to `replicas: 2` (k8s manifests already carry that — see §12); stateful services (Postgres, Redis, Kafka, Temporal, RustFS, Eureka) stay at 1 until their own trigger fires. Above 100 req/s sustained, add HPA on CPU + gateway queue depth. Above 1,000 req/s sustained, or 100k users, revisit sharding and read replicas — see §13, "Sharding". Do not scale on a forecast: the trigger is measured load, and the measurement is gateway request rate + backend p95 latency.
+**Scale-out trigger (when to add the second replica — not before):** sustained load above 10 req/s, or the first real multi-user traffic, whichever comes first. At that point the gateway, backend, agent-brain, resume-builder and web go to `replicas: 2` (k8s manifests already carry that — see §12); stateful services (Postgres, Redis, Temporal, RustFS, Eureka) stay at 1 until their own trigger fires. Above 100 req/s sustained, add HPA on CPU + gateway queue depth. Above 1,000 req/s sustained, or 100k users, revisit sharding and read replicas — see §13, "Sharding". Do not scale on a forecast: the trigger is measured load, and the measurement is gateway request rate + backend p95 latency.
 
 ## 11. Observability
 OpenTelemetry traces (one trace id from phone → gateway → agent → MCP → DB), Micrometer metrics + Grafana dashboards, structured logs with trace id, LangSmith for AI evals and prompt traces. Alert on: match latency, approval backlog age, eval score drop, and payment failures.
 
 ## 12. Deployment
-**Local (free):** Docker Compose + kind — Postgres, pgvector, Redis, Kafka, Ollama, all services.
+**Local (free):** Docker Compose + kind — Postgres, pgvector, Redis, Ollama, all services.
 **CI/CD:** GitHub Actions — build → unit tests → agent evals → Docker image → deploy.
 **Cloud:** AKS + ACR, Azure APIM in front of the gateway, Key Vault for secrets, Azure AI Search + Blob. AWS swap table (EKS/ECR, API Gateway, Cognito, Secrets Manager, OpenSearch, S3) is a documented alternative, not a second build.
 **Strangler rule:** build one service at a time, keep the monolith-style v1 running until the new service proves itself. Never a big-bang migration.

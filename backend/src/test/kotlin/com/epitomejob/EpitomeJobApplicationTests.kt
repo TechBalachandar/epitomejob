@@ -8,8 +8,9 @@ import org.springframework.test.context.ActiveProfiles
 @SpringBootTest
 @ActiveProfiles("test")
 class EpitomeJobApplicationTests {
-
   @Test
+  // The test passes iff the Spring context loads; the body is intentionally empty.
+  @Suppress("EmptyFunctionBlock")
   fun contextLoads() {
   }
 }

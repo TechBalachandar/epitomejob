@@ -23,18 +23,27 @@ import java.util.UUID
 @Service
 class NotificationService(
   private val notifications: NotificationRepository,
-  private val profiles: ProfileRepository
+  private val profiles: ProfileRepository,
 ) {
-
   companion object {
     private const val MAX_PAGE_SIZE = 50
+
+    /**
+     * The 14-day band starts the day after the 7-day band ends
+     * (daysLeft 8..14 -> 14-day warning; 1..7 -> 7-day warning).
+     */
+    private const val CLOCK_WARN_14_MIN_DAYS = 8
   }
 
   /** Used by the hooks (§1f): stores a notification in the caller's transaction. */
   @Transactional
-  fun create(userId: UUID, type: String, title: String, body: String, link: String): Notification {
-    return notifications.save(Notification(userId, type, title, body, link))
-  }
+  fun create(
+    userId: UUID,
+    type: String,
+    title: String,
+    body: String,
+    link: String,
+  ): Notification = notifications.save(Notification(userId, type, title, body, link))
 
   /**
    * Stored page, unread-first then newest. Size is clamped to 1–50
@@ -44,18 +53,30 @@ class NotificationService(
    * derived warning does not change totalElements/totalPages.
    */
   @Transactional(readOnly = true)
-  fun listMine(page: Int, size: Int): NotificationPage {
+  fun listMine(
+    page: Int,
+    size: Int,
+  ): NotificationPage {
     val clampedSize = minOf(MAX_PAGE_SIZE, maxOf(1, size))
     val clampedPage = maxOf(0, page)
-    val pageable: Pageable = PageRequest.of(clampedPage, clampedSize,
-      Sort.by("isRead").ascending().and(Sort.by("createdAt").descending()))
+    val pageable: Pageable =
+      PageRequest.of(
+        clampedPage,
+        clampedSize,
+        Sort.by("isRead").ascending().and(Sort.by("createdAt").descending()),
+      )
     val stored = notifications.findByUserId(SecurityUtil.currentUserId(), pageable)
     val content = stored.content.map { NotificationDto.from(it) }.toMutableList()
     if (clampedPage == 0) {
       clockWarning(SecurityUtil.currentUserId()).ifPresent { content.add(0, it) }
     }
-    return NotificationPage(content, stored.number, stored.size,
-      stored.totalElements, stored.totalPages)
+    return NotificationPage(
+      content,
+      stored.number,
+      stored.size,
+      stored.totalElements,
+      stored.totalPages,
+    )
   }
 
   /** Stored unread count, plus 1 when a clock warning is active. */
@@ -70,12 +91,16 @@ class NotificationService(
   @Transactional
   fun markRead(id: UUID): NotificationDto {
     val userId = SecurityUtil.currentUserId()
-    val notification = notifications.findById(id)
-      .filter { n -> n.userId == userId }
-      .orElseThrow {
-        ResponseStatusException(HttpStatus.NOT_FOUND,
-          AppConstants.Errors.NOTIFICATION_NOT_FOUND)
-      }
+    val notification =
+      notifications
+        .findById(id)
+        .filter { n -> n.userId == userId }
+        .orElseThrow {
+          ResponseStatusException(
+            HttpStatus.NOT_FOUND,
+            AppConstants.Errors.NOTIFICATION_NOT_FOUND,
+          )
+        }
     notification.isRead = true
     return NotificationDto.from(notifications.save(notification))
   }
@@ -98,52 +123,85 @@ class NotificationService(
    * Exactly one warning is active at a time; more than 14 days left → none.
    */
   internal fun clockWarning(userId: UUID): Optional<NotificationDto> {
-    val start: LocalDate? = profiles.findByUserId(userId)
-      .map { p -> p.h1bClockStartDate }
-      .orElse(null)
+    val start: LocalDate? =
+      profiles
+        .findByUserId(userId)
+        .map { p -> p.h1bClockStartDate }
+        .orElse(null)
     if (start == null) {
       return Optional.empty()
     }
-    val daysLeft = AppConstants.Notification.CLOCK_TOTAL_DAYS.toLong() -
-      ChronoUnit.DAYS.between(start, LocalDate.now(ZoneOffset.UTC))
+    val daysLeft =
+      AppConstants.Notification.CLOCK_TOTAL_DAYS.toLong() -
+        ChronoUnit.DAYS.between(start, LocalDate.now(ZoneOffset.UTC))
     val deadline = start.plusDays(AppConstants.Notification.CLOCK_TOTAL_DAYS.toLong())
     val deadlineText = deadline.toString()
-    if (daysLeft >= 8 && daysLeft <= AppConstants.Notification.CLOCK_WARN_14_DAYS.toLong()) {
-      return Optional.of(NotificationDto.derived(
-        AppConstants.Notification.CLOCK_ID_14,
-        AppConstants.Notification.TYPE_CLOCK_WARNING,
-        String.format(AppConstants.Notification.CLOCK_TITLE_FORMAT, daysLeft),
-        String.format(AppConstants.Notification.CLOCK_BODY_FORMAT, deadlineText),
-        AppConstants.Notification.LINK_PROFILE))
+    return when {
+      daysLeft in CLOCK_WARN_14_MIN_DAYS..AppConstants.Notification.CLOCK_WARN_14_DAYS.toLong() -> {
+        Optional.of(
+          derivedWarning(
+            AppConstants.Notification.CLOCK_ID_14,
+            String.format(AppConstants.Notification.CLOCK_TITLE_FORMAT, daysLeft),
+            String.format(AppConstants.Notification.CLOCK_BODY_FORMAT, deadlineText),
+          ),
+        )
+      }
+
+      daysLeft in 1..AppConstants.Notification.CLOCK_WARN_7_DAYS.toLong() -> {
+        Optional.of(
+          derivedWarning(
+            AppConstants.Notification.CLOCK_ID_7,
+            sevenDayTitle(daysLeft),
+            String.format(AppConstants.Notification.CLOCK_BODY_FORMAT, deadlineText),
+          ),
+        )
+      }
+
+      daysLeft == 0L -> {
+        Optional.of(
+          derivedWarning(
+            AppConstants.Notification.CLOCK_ID_0,
+            AppConstants.Notification.CLOCK_TITLE_LAST_DAY,
+            String.format(AppConstants.Notification.CLOCK_BODY_LAST_DAY_FORMAT, deadlineText),
+          ),
+        )
+      }
+
+      daysLeft < 0 -> {
+        Optional.of(
+          derivedWarning(
+            AppConstants.Notification.CLOCK_ID_EXPIRED,
+            AppConstants.Notification.CLOCK_TITLE_EXPIRED,
+            String.format(AppConstants.Notification.CLOCK_BODY_EXPIRED_FORMAT, deadlineText),
+          ),
+        )
+      }
+
+      else -> {
+        Optional.empty()
+      }
     }
-    if (daysLeft >= 1 && daysLeft <= AppConstants.Notification.CLOCK_WARN_7_DAYS.toLong()) {
-      val title = if (daysLeft == 1L)
-        AppConstants.Notification.CLOCK_TITLE_ONE_DAY
-      else
-        String.format(AppConstants.Notification.CLOCK_TITLE_FORMAT, daysLeft)
-      return Optional.of(NotificationDto.derived(
-        AppConstants.Notification.CLOCK_ID_7,
-        AppConstants.Notification.TYPE_CLOCK_WARNING,
-        title,
-        String.format(AppConstants.Notification.CLOCK_BODY_FORMAT, deadlineText),
-        AppConstants.Notification.LINK_PROFILE))
-    }
-    if (daysLeft == 0L) {
-      return Optional.of(NotificationDto.derived(
-        AppConstants.Notification.CLOCK_ID_0,
-        AppConstants.Notification.TYPE_CLOCK_WARNING,
-        AppConstants.Notification.CLOCK_TITLE_LAST_DAY,
-        String.format(AppConstants.Notification.CLOCK_BODY_LAST_DAY_FORMAT, deadlineText),
-        AppConstants.Notification.LINK_PROFILE))
-    }
-    if (daysLeft < 0) {
-      return Optional.of(NotificationDto.derived(
-        AppConstants.Notification.CLOCK_ID_EXPIRED,
-        AppConstants.Notification.TYPE_CLOCK_WARNING,
-        AppConstants.Notification.CLOCK_TITLE_EXPIRED,
-        String.format(AppConstants.Notification.CLOCK_BODY_EXPIRED_FORMAT, deadlineText),
-        AppConstants.Notification.LINK_PROFILE))
-    }
-    return Optional.empty()
   }
+
+  /** One derived clock warning, in the shape listMine prepends. */
+  private fun derivedWarning(
+    id: String,
+    title: String,
+    body: String,
+  ): NotificationDto =
+    NotificationDto.derived(
+      id,
+      AppConstants.Notification.TYPE_CLOCK_WARNING,
+      title,
+      body,
+      AppConstants.Notification.LINK_PROFILE,
+    )
+
+  /** The 7-day band title: "1 day left" gets its own singular wording. */
+  private fun sevenDayTitle(daysLeft: Long): String =
+    if (daysLeft == 1L) {
+      AppConstants.Notification.CLOCK_TITLE_ONE_DAY
+    } else {
+      String.format(AppConstants.Notification.CLOCK_TITLE_FORMAT, daysLeft)
+    }
 }

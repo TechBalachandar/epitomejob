@@ -12,15 +12,14 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/profiles")
-class ProfileController(private val service: ProfileService) {
-
+class ProfileController(
+  private val service: ProfileService,
+) {
   @GetMapping("/me")
-  fun getMe(): ProfileResponse {
-    return service.getMe()
-  }
+  fun getMe(): ProfileResponse = service.getMe()
 
   @PutMapping("/me")
-  fun upsertMe(@Valid @RequestBody incoming: ProfileUpdateRequest): ProfileResponse {
-    return service.upsertMe(incoming)
-  }
+  fun upsertMe(
+    @Valid @RequestBody incoming: ProfileUpdateRequest,
+  ): ProfileResponse = service.upsertMe(incoming)
 }

@@ -3,8 +3,8 @@
 // POST /approvals proposes an apply approval, POST /approvals/{id}/approve
 // decides it — the human-in-the-loop gate every Apply click goes through.
 // The payload is a JSON *string* (the backend stores it as TEXT):
-// {"jobId":"...","resumeId":"..."}, not an object. Action APPLY_JOB is
-// the value the web UI sends (AppConstants.Approval.ACTION_APPLY_JOB).
+// {"jobId":"...","resumeId":"..."}, not an object. Action MARK_AS_APPLIED is
+// the value the web UI sends (AppConstants.Approval.ACTION_MARK_AS_APPLIED).
 // Approve only flips the status (ApprovalService.decide) — no side-effect
 // execution happens, so proposing + approving in a loop is safe and does
 // not create tracker entries or send applications.
@@ -56,7 +56,7 @@ export default function (data) {
   const payload = JSON.stringify({ jobId: data.jobId, resumeId: null });
   const proposed = http.post(
     `${BASE_URL}/approvals`,
-    JSON.stringify({ action: 'APPLY_JOB', payload: payload }),
+    JSON.stringify({ action: 'MARK_AS_APPLIED', payload: payload }),
     params,
   );
   check(proposed, {

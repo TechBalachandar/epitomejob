@@ -7,7 +7,7 @@
 // their own unread count — nothing is added to the notification inbox.
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { Job, Match, Profile } from "@/lib/types";
 import {
@@ -57,19 +57,24 @@ export function SponsorAlerts({
   // Derive alerts when the feed/profile arrive: the component mounts
   // while jobs/matches/profile are still loading (empty props), so the
   // one-time useState initializer above scans an empty feed. Without
-  // this effect, alerts would stay empty until the user clicks "Check
-  // for new sponsor jobs". Only newly surfaced alerts are merged in
-  // (dismissed ones are in the seen-set, so the scan never returns
-  // them) and marked seen, exactly like a manual check.
-  useEffect(() => {
+  // this, alerts would stay empty until the user clicks "Check for new
+  // sponsor jobs". Adjusted during render when a new scan lands (the
+  // React-endorsed pattern for state derived from props): only newly
+  // surfaced alerts are merged in (dismissed ones are in the seen-set,
+  // so the scan never returns them) and marked seen, exactly like a
+  // manual check. markJobsSeen is idempotent — it only adds ids to the
+  // persisted seen-set — so re-running the adjustment is harmless.
+  const [prevScanned, setPrevScanned] = useState(scanned);
+  if (scanned !== prevScanned) {
+    setPrevScanned(scanned);
     const prevIds = new Set(alerts.map((a) => a.job.id));
     const fresh = scanned.filter((a) => !prevIds.has(a.job.id));
-    if (fresh.length === 0) return;
-    const next = [...alerts, ...fresh];
-    setAlerts(next);
-    markJobsSeen(next.map((a) => a.job.id));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scanned]);
+    if (fresh.length > 0) {
+      const next = [...alerts, ...fresh];
+      setAlerts(next);
+      markJobsSeen(next.map((a) => a.job.id));
+    }
+  }
 
   function checkForNew() {
     // Scan fresh at click time: the `scanned` memo is stale across

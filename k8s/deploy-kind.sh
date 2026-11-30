@@ -89,10 +89,9 @@ kubectl rollout status deployment/postgres -n "${NAMESPACE}" --timeout=300s
 kubectl rollout status deployment/rustfs -n "${NAMESPACE}" --timeout=300s
 kubectl rollout status deployment/temporal -n "${NAMESPACE}" --timeout=600s
 kubectl rollout status deployment/temporal-ui -n "${NAMESPACE}" --timeout=300s
-# Phase 5A platform, in dependency order (kafka/elasticsearch are slow
-# starters — 600s; fluent-bit is a DaemonSet, so it has its own wait).
+# Phase 5A platform, in dependency order (elasticsearch is a slow
+# starter — 600s; fluent-bit is a DaemonSet, so it has its own wait).
 kubectl rollout status deployment/redis -n "${NAMESPACE}" --timeout=300s
-kubectl rollout status deployment/kafka -n "${NAMESPACE}" --timeout=600s
 kubectl rollout status deployment/elasticsearch -n "${NAMESPACE}" --timeout=600s
 kubectl rollout status deployment/kibana -n "${NAMESPACE}" --timeout=300s
 kubectl rollout status deployment/jaeger -n "${NAMESPACE}" --timeout=300s
@@ -132,7 +131,6 @@ echo "  kubectl port-forward -n epitomejob svc/eureka 8761:8761      # Eureka da
 echo "  kubectl port-forward -n epitomejob svc/kibana 5601:5601      # Kibana: http://localhost:5601 (index epitomejob-logs*)"
 echo "  kubectl port-forward -n epitomejob svc/jaeger 16686:16686    # Jaeger UI: http://localhost:16686"
 echo "  kubectl port-forward -n epitomejob svc/redis 6379:6379        # redis-cli -p 6379 ping"
-echo "  kubectl port-forward -n epitomejob svc/kafka 9092:9092        # Kafka (in-network advertised as kafka:9092 — host tools will be redirected)"
 echo "  kubectl port-forward -n epitomejob svc/elasticsearch 9200:9200  # ES: http://localhost:9200/_cluster/health"
 echo "  kubectl port-forward -n epitomejob svc/temporal-ui 8233:8233  # Temporal UI: http://localhost:8233"
 echo "  kubectl port-forward -n epitomejob svc/agent-brain 8000:8000  # agent-brain: http://localhost:8000/health"

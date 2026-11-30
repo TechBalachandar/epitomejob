@@ -19,13 +19,12 @@ import org.springframework.web.bind.annotation.RestController
  */
 @RestController
 @RequestMapping("/coach")
-class CoachController(private val service: CoachService) {
-
+class CoachController(
+  private val service: CoachService,
+) {
   @PostMapping("/chat")
   fun chat(
     @Valid @RequestBody request: CoachChatRequest,
-    @RequestHeader(AppConstants.Http.AUTHORIZATION_HEADER) authorization: String
-  ): ResponseEntity<String> {
-    return service.chat(request.message, authorization)
-  }
+    @RequestHeader(AppConstants.Http.AUTHORIZATION_HEADER) authorization: String,
+  ): ResponseEntity<String> = service.chat(request.message, authorization)
 }

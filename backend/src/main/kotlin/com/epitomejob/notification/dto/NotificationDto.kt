@@ -16,22 +16,40 @@ data class NotificationDto(
   val link: String,
   val isRead: Boolean,
   val derived: Boolean,
-  val createdAt: String
+  val createdAt: String,
 ) {
-
   companion object {
     @JvmStatic
-    fun from(n: Notification): NotificationDto {
-      return NotificationDto(n.id.toString(), n.type, n.title, n.body,
-        n.link, n.isRead, false, n.createdAt.toString())
-    }
+    fun from(n: Notification): NotificationDto =
+      NotificationDto(
+        n.id.toString(),
+        n.type,
+        n.title,
+        n.body,
+        n.link,
+        n.isRead,
+        false,
+        n.createdAt.toString(),
+      )
 
     /** Derived (never stored) warning — always unread, created "now". */
     @JvmStatic
-    fun derived(id: String, type: String, title: String, body: String,
-                link: String): NotificationDto {
-      return NotificationDto(id, type, title, body, link, false, true,
-        Instant.now().toString())
-    }
+    fun derived(
+      id: String,
+      type: String,
+      title: String,
+      body: String,
+      link: String,
+    ): NotificationDto =
+      NotificationDto(
+        id,
+        type,
+        title,
+        body,
+        link,
+        false,
+        true,
+        Instant.now().toString(),
+      )
   }
 }

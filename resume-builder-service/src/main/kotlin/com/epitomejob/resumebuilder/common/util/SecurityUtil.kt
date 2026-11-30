@@ -11,7 +11,6 @@ import java.util.UUID
  * SecurityUtil.)
  */
 object SecurityUtil {
-
   @JvmStatic
   fun currentUserId(): UUID {
     val auth = SecurityContextHolder.getContext().authentication

@@ -1,18 +1,17 @@
 package com.epitomejob.resumebuilder.service
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.text.PDFTextStripper
 import org.apache.poi.xwpf.usermodel.XWPFDocument
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
-import org.assertj.core.api.Assertions.assertThat
 
 class ExportServiceTest {
-
   private val mapper = ObjectMapper()
   private val service = ExportService(TemplateService(mapper))
 
@@ -85,8 +84,11 @@ class ExportServiceTest {
     // A very long summary forces word wrap; many jobs force a second page;
     // one job has no bullets array. Exercises the wrap + page-break paths.
     val big = state()
-    val longSummary = ("Analytical engine pioneer with a long career in computing. "
-        .repeat(20)).trim()
+    val longSummary =
+      (
+        "Analytical engine pioneer with a long career in computing. "
+          .repeat(20)
+      ).trim()
     big.put("summary", longSummary)
     val jobs = mapper.createArrayNode()
     for (i in 1..15) {
@@ -96,9 +98,13 @@ class ExportServiceTest {
       job.put("startDate", "Jan 2020")
       job.put("endDate", "Present")
       if (i != 3) {
-        job.set<JsonNode>("bullets", mapper.createArrayNode()
+        job.set<JsonNode>(
+          "bullets",
+          mapper
+            .createArrayNode()
             .add("Did important work number $i")
-            .add("Also did more work number $i"))
+            .add("Also did more work number $i"),
+        )
       }
       jobs.add(job)
     }
@@ -114,14 +120,25 @@ class ExportServiceTest {
     // with "\n\n") must export as separate paragraphs — a literal "\n"
     // in a single run is not a line break in Word.
     val letter = state()
-    letter.put("summary", "Dear Hiring Manager,\n\nI am excited to apply for the Senior Engineer role.\nI bring ten years of experience.\n\nSincerely,\nAda Lovelace")
+    letter.put(
+      "summary",
+      "Dear Hiring Manager,\n\nI am excited to apply for the Senior Engineer role.\nI bring ten years of experience.\n\nSincerely,\nAda Lovelace",
+    )
     val docx = service.exportDocx("modern", letter)
     XWPFDocument(ByteArrayInputStream(docx)).use { doc ->
       val texts = doc.paragraphs.map { it.text }
       assertThat(texts).contains("Dear Hiring Manager,")
       assertThat(texts.any { it.startsWith("I am excited to apply") }).isTrue()
       assertThat(texts.any { it.startsWith("Sincerely,") }).isTrue()
-      assertThat(texts.none { it.contains("\n") }).isTrue()
+      // POI renders a <w:br/> as "\n" in paragraph.getText(), so a literal
+      // newline leaked into a run is invisible there — inspect the <w:t>
+      // text nodes directly: none may contain a newline.
+      val runTexts =
+        doc.paragraphs.flatMap { p -> p.runs.flatMap { r -> r.ctr.tList.map { it.stringValue } } }
+      assertThat(runTexts.none { it.contains("\n") }).isTrue()
+      // ... and the single newline inside the block really became a break.
+      val bodyPara = doc.paragraphs.first { it.text.startsWith("I am excited to apply") }
+      assertThat(bodyPara.runs.flatMap { it.ctr.brList }).isNotEmpty()
       val greeting = texts.indexOf("Dear Hiring Manager,")
       val body = texts.indexOfFirst { it.startsWith("I am excited to apply") }
       val closing = texts.indexOfFirst { it.startsWith("Sincerely,") }
@@ -137,7 +154,10 @@ class ExportServiceTest {
     // A multi-paragraph summary must export cleanly with its
     // paragraphs intact.
     val letter = state()
-    letter.put("summary", "Dear Hiring Manager,\n\nI am excited to apply for the Senior Engineer role.\n\nSincerely,\nAda Lovelace")
+    letter.put(
+      "summary",
+      "Dear Hiring Manager,\n\nI am excited to apply for the Senior Engineer role.\n\nSincerely,\nAda Lovelace",
+    )
     val pdf = service.exportPdf("modern", letter)
     assertThat(String(pdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-")
     Loader.loadPDF(pdf).use { doc ->
@@ -154,8 +174,11 @@ class ExportServiceTest {
     XWPFDocument(ByteArrayInputStream(docx)).use { doc ->
       val text = doc.paragraphs.joinToString(separator = "\n", prefix = "\n") { it.text }
       assertThat(text).contains(
-        "Ada Lovelace", "Senior Engineer",
-        "Analytical Engines Ltd", "Designed the first algorithm", "BSc Mathematics"
+        "Ada Lovelace",
+        "Senior Engineer",
+        "Analytical Engines Ltd",
+        "Designed the first algorithm",
+        "BSc Mathematics",
       )
     }
   }

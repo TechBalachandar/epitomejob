@@ -15,15 +15,24 @@ data class TrackerDto(
   val status: String,
   val notes: String?,
   val createdAt: Instant,
-  val updatedAt: Instant
+  val updatedAt: Instant,
 ) {
-
   companion object {
     @JvmStatic
-    fun from(entry: TrackerEntry, job: Job): TrackerDto {
-      return TrackerDto(entry.id, entry.jobId, job.title, job.company,
-        entry.resumeId, entry.status, entry.notes,
-        entry.createdAt, entry.updatedAt)
-    }
+    fun from(
+      entry: TrackerEntry,
+      job: Job,
+    ): TrackerDto =
+      TrackerDto(
+        entry.id,
+        entry.jobId,
+        job.title,
+        job.company,
+        entry.resumeId,
+        entry.status,
+        entry.notes,
+        entry.createdAt,
+        entry.updatedAt,
+      )
   }
 }

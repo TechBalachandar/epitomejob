@@ -24,22 +24,29 @@ import javax.crypto.spec.SecretKeySpec
  * needs a live Stripe key (Mac gate, manual).
  */
 class StripeBillingProviderTest {
-
   companion object {
     private val MAPPER = ObjectMapper()
     private const val WEBHOOK_SECRET = "whsec_test_secret"
-    private const val PAYLOAD = "{\"id\":\"evt_test_1\",\"type\":\"checkout.session.completed\"," +
-      "\"data\":{\"object\":{\"id\":\"cs_test_123\",\"object\":\"checkout.session\"}}}"
+    private const val PAYLOAD =
+      "{\"id\":\"evt_test_1\",\"type\":\"checkout.session.completed\"," +
+        "\"data\":{\"object\":{\"id\":\"cs_test_123\",\"object\":\"checkout.session\"}}}"
   }
 
-  private fun provider(secretKey: String, webhookSecret: String): StripeBillingProvider {
-    return StripeBillingProvider(secretKey, webhookSecret, "http://localhost:3000", MAPPER)
-  }
+  private fun provider(
+    secretKey: String,
+    webhookSecret: String,
+  ): StripeBillingProvider = StripeBillingProvider(secretKey, webhookSecret, "http://localhost:3000", MAPPER)
 
-  private fun plan(): Plan {
-    return Plan("SPRINT_PASS", "Sprint Pass", 7900, "USD", 30,
-      "30 days of full access — one-time payment.", true)
-  }
+  private fun plan(): Plan =
+    Plan(
+      "SPRINT_PASS",
+      "Sprint Pass",
+      7900,
+      "USD",
+      30,
+      "30 days of full access — one-time payment.",
+      true,
+    )
 
   /** Builds a real Stripe-Signature header: t=<epoch>,v1=HMAC(secret, t + "." + payload). */
   private fun signedHeader(payload: String): String {
@@ -53,9 +60,10 @@ class StripeBillingProviderTest {
 
   @Test
   fun createWithoutSecretKeyIs503NotConfigured() {
-    val ex = assertThrows(BillingNotConfiguredException::class.java) {
-      provider("", WEBHOOK_SECRET).createCheckoutSession(UUID.randomUUID(), plan())
-    }
+    val ex =
+      assertThrows(BillingNotConfiguredException::class.java) {
+        provider("", WEBHOOK_SECRET).createCheckoutSession(UUID.randomUUID(), plan())
+      }
     assertEquals(AppConstants.Errors.BILLING_NOT_CONFIGURED_MESSAGE, ex.message)
   }
 
@@ -68,8 +76,9 @@ class StripeBillingProviderTest {
 
   @Test
   fun webhookWithValidSignatureReturnsCompletedEvent() {
-    val event = provider("sk_test_x", WEBHOOK_SECRET)
-      .handleWebhook(PAYLOAD, signedHeader(PAYLOAD))
+    val event =
+      provider("sk_test_x", WEBHOOK_SECRET)
+        .handleWebhook(PAYLOAD, signedHeader(PAYLOAD))
 
     assertEquals("CHECKOUT_COMPLETED", event.type)
     assertEquals("cs_test_123", event.providerSessionId)
@@ -77,36 +86,41 @@ class StripeBillingProviderTest {
 
   @Test
   fun webhookWithBadSignatureIs400() {
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      provider("sk_test_x", WEBHOOK_SECRET)
-        .handleWebhook(PAYLOAD, "t=1234567890,v1=deadbeef")
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        provider("sk_test_x", WEBHOOK_SECRET)
+          .handleWebhook(PAYLOAD, "t=1234567890,v1=deadbeef")
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
     assertEquals(AppConstants.Errors.BILLING_BAD_SIGNATURE, ex.reason)
   }
 
   @Test
   fun webhookWithoutSignatureIs400() {
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      provider("sk_test_x", WEBHOOK_SECRET).handleWebhook(PAYLOAD, null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        provider("sk_test_x", WEBHOOK_SECRET).handleWebhook(PAYLOAD, null)
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
   }
 
   @Test
   fun webhookWithoutWebhookSecretIs400() {
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      provider("sk_test_x", "").handleWebhook(PAYLOAD, signedHeader(PAYLOAD))
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        provider("sk_test_x", "").handleWebhook(PAYLOAD, signedHeader(PAYLOAD))
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
   }
 
   @Test
   fun webhookNonCheckoutEventPassesThrough() {
-    val payload = "{\"id\":\"evt_test_2\",\"type\":\"charge.succeeded\"," +
-      "\"data\":{\"object\":{\"id\":\"ch_test_1\",\"object\":\"charge\"}}}"
-    val event = provider("sk_test_x", WEBHOOK_SECRET)
-      .handleWebhook(payload, signedHeader(payload))
+    val payload =
+      "{\"id\":\"evt_test_2\",\"type\":\"charge.succeeded\"," +
+        "\"data\":{\"object\":{\"id\":\"ch_test_1\",\"object\":\"charge\"}}}"
+    val event =
+      provider("sk_test_x", WEBHOOK_SECRET)
+        .handleWebhook(payload, signedHeader(payload))
 
     assertEquals("charge.succeeded", event.type)
     assertNull(event.providerSessionId)

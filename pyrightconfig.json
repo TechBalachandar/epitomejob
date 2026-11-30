@@ -1,0 +1,9 @@
+{
+  "typeCheckingMode": "basic",
+  "include": ["agent-brain", "mcp-service"],
+  "exclude": ["**/__pycache__", "**/.venv", "**/node_modules"],
+  "executionEnvironments": [
+    { "root": "agent-brain" },
+    { "root": "mcp-service" }
+  ]
+}

@@ -27,9 +27,7 @@ from app.quester.schemas import AnalyzeFailureRequest
 
 CASES = json.loads((Path(__file__).parent / "quester_cases.json").read_text())
 assert len(CASES) == 9, "quester eval must have exactly 9 cases"
-assert {c["verdict"] for c in CASES} == {"regression", "flaky", "environment"}, (
-    "cases must cover all three verdicts"
-)
+assert {c["verdict"] for c in CASES} == {"regression", "flaky", "environment"}, "cases must cover all three verdicts"
 
 
 class _DownLlm:
@@ -43,7 +41,7 @@ def _ollama_up() -> bool:
     try:
         resp = httpx.get(f"{settings.ollama_base_url}/api/tags", timeout=2.0, trust_env=False)
         return resp.status_code == 200
-    except Exception:  # noqa: BLE001
+    except Exception:
         return False
 
 
@@ -54,16 +52,13 @@ async def test_triage_verdict_and_signature(case: dict[str, object]) -> None:
         _DownLlm(),  # type: ignore[arg-type]
         AnalyzeFailureRequest(failure_text=str(case["failure_text"])),
     )
-    assert result.verdict == case["verdict"], (
-        f"{case['id']}: verdict {result.verdict!r} != {case['verdict']!r}"
-    )
+    assert result.verdict == case["verdict"], f"{case['id']}: verdict {result.verdict!r} != {case['verdict']!r}"
     assert result.matched_signature == case["signature"], (
         f"{case['id']}: signature {result.matched_signature!r} != {case['signature']!r}"
     )
     assert result.deterministic is True
     assert str(case["expect_in_action"]) in result.what_to_do_first, (
-        f"{case['id']}: expected {case['expect_in_action']!r} in first action, "
-        f"got {result.what_to_do_first!r}"
+        f"{case['id']}: expected {case['expect_in_action']!r} in first action, got {result.what_to_do_first!r}"
     )
     assert result.failing_step, f"{case['id']}: failing_step is empty"
 
@@ -82,9 +77,7 @@ async def test_judge_triage_explanation(case: dict[str, object]) -> None:
         embed_model=settings.ollama_embed_model,
         timeout_s=settings.ollama_timeout_s,
     )
-    result = await analyze_failure(
-        llm, AnalyzeFailureRequest(failure_text=str(case["failure_text"]))
-    )
+    result = await analyze_failure(llm, AnalyzeFailureRequest(failure_text=str(case["failure_text"])))
     verdict = await llm.chat(
         [
             {

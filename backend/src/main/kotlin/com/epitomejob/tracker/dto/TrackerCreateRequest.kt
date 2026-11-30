@@ -6,5 +6,5 @@ import java.util.UUID
 /** POST /tracker body. resumeId is optional. */
 data class TrackerCreateRequest(
   @field:NotNull val jobId: UUID,
-  val resumeId: UUID? = null
+  val resumeId: UUID? = null,
 )

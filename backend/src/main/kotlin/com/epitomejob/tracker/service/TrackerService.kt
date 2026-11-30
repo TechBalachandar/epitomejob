@@ -18,21 +18,21 @@ import java.util.UUID
 class TrackerService(
   private val entries: TrackerRepository,
   private val jobs: JobRepository,
-  private val notifications: NotificationService
+  private val notifications: NotificationService,
 ) {
-
   companion object {
-    private val VALID_STATUSES = setOf(
-      AppConstants.Tracker.STATUS_SAVED,
-      AppConstants.Tracker.STATUS_APPLIED,
-      AppConstants.Tracker.STATUS_INTERVIEW,
-      AppConstants.Tracker.STATUS_OFFER,
-      AppConstants.Tracker.STATUS_REJECTED
-    )
+    private val VALID_STATUSES =
+      setOf(
+        AppConstants.Tracker.STATUS_SAVED,
+        AppConstants.Tracker.STATUS_APPLIED,
+        AppConstants.Tracker.STATUS_INTERVIEW,
+        AppConstants.Tracker.STATUS_OFFER,
+        AppConstants.Tracker.STATUS_REJECTED,
+      )
 
     /** Human label for a tracker status; validated upstream, so default is unreachable. */
-    private fun label(status: String): String {
-      return when (status) {
+    private fun label(status: String): String =
+      when (status) {
         AppConstants.Tracker.STATUS_SAVED -> "Saved"
         AppConstants.Tracker.STATUS_APPLIED -> "Applied"
         AppConstants.Tracker.STATUS_INTERVIEW -> "Interview"
@@ -40,20 +40,24 @@ class TrackerService(
         AppConstants.Tracker.STATUS_REJECTED -> "Rejected"
         else -> status
       }
-    }
   }
 
   /** Creates a SAVED entry; 409 when this user already saved this job. */
   @Transactional
-  fun create(jobId: UUID?, resumeId: UUID?): TrackerDto {
+  fun create(
+    jobId: UUID?,
+    resumeId: UUID?,
+  ): TrackerDto {
     val userId = SecurityUtil.currentUserId()
     if (jobId == null) {
       throw ResponseStatusException(HttpStatus.BAD_REQUEST, AppConstants.Errors.JOB_ID_REQUIRED)
     }
-    val job = jobs.findById(jobId)
-      .orElseThrow {
-        ResponseStatusException(HttpStatus.NOT_FOUND, AppConstants.Errors.JOB_NOT_FOUND)
-      }
+    val job =
+      jobs
+        .findById(jobId)
+        .orElseThrow {
+          ResponseStatusException(HttpStatus.NOT_FOUND, AppConstants.Errors.JOB_NOT_FOUND)
+        }
     if (entries.findByUserIdAndJobId(userId, jobId).isPresent) {
       throw ResponseStatusException(HttpStatus.CONFLICT, AppConstants.Errors.TRACKER_DUPLICATE)
     }
@@ -63,7 +67,8 @@ class TrackerService(
   @Transactional(readOnly = true)
   fun listMine(): List<TrackerDto> {
     val userId = SecurityUtil.currentUserId()
-    return entries.findByUserIdOrderByCreatedAtDesc(userId)
+    return entries
+      .findByUserIdOrderByCreatedAtDesc(userId)
       .map { entry -> TrackerDto.from(entry, findJob(entry.jobId)) }
   }
 
@@ -74,11 +79,17 @@ class TrackerService(
    * notes-only update or an unchanged status.
    */
   @Transactional
-  fun update(id: UUID, status: String?, notes: String?): TrackerDto {
+  fun update(
+    id: UUID,
+    status: String?,
+    notes: String?,
+  ): TrackerDto {
     val entry = findOwned(id)
     if (status == null || !VALID_STATUSES.contains(status)) {
-      throw ResponseStatusException(HttpStatus.BAD_REQUEST,
-        AppConstants.Errors.INVALID_TRACKER_STATUS)
+      throw ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        AppConstants.Errors.INVALID_TRACKER_STATUS,
+      )
     }
     val oldStatus = entry.status
     entry.status = status
@@ -89,12 +100,17 @@ class TrackerService(
     val saved = entries.save(entry)
     val job = findJob(saved.jobId)
     if (oldStatus != status) {
-      notifications.create(saved.userId,
+      notifications.create(
+        saved.userId,
         AppConstants.Notification.TYPE_TRACKER_CHANGED,
         AppConstants.Notification.TRACKER_TITLE,
-        String.format(AppConstants.Notification.TRACKER_BODY_FORMAT,
-          job.title, label(status)),
-        AppConstants.Notification.LINK_TRACKER)
+        String.format(
+          AppConstants.Notification.TRACKER_BODY_FORMAT,
+          job.title,
+          label(status),
+        ),
+        AppConstants.Notification.LINK_TRACKER,
+      )
     }
     return TrackerDto.from(saved, job)
   }
@@ -105,7 +121,7 @@ class TrackerService(
   }
 
   /**
-   * F6: server-side execution of an approved APPLY_JOB. Finds the tracker
+   * F6: server-side execution of an approved MARK_AS_APPLIED. Finds the tracker
    * entry by trackerId when the payload carries one; otherwise finds (or
    * creates) the entry for (user, jobId) and flips it to APPLIED. Called
    * from ApprovalService.decide() inside the same transaction as the
@@ -116,7 +132,11 @@ class TrackerService(
    * update(); a newly created APPLIED entry notifies nobody, like create().
    */
   @Transactional
-  fun markApplied(jobId: UUID?, resumeId: UUID?, trackerId: UUID?): TrackerDto {
+  fun markApplied(
+    jobId: UUID?,
+    resumeId: UUID?,
+    trackerId: UUID?,
+  ): TrackerDto {
     val userId = SecurityUtil.currentUserId()
     val entry: TrackerEntry
     val isNew: Boolean
@@ -129,10 +149,13 @@ class TrackerService(
         entry = existing.get()
         isNew = false
       } else {
-        entry = TrackerEntry(
-          userId = userId, jobId = jobId, resumeId = resumeId,
-          status = AppConstants.Tracker.STATUS_APPLIED
-        )
+        entry =
+          TrackerEntry(
+            userId = userId,
+            jobId = jobId,
+            resumeId = resumeId,
+            status = AppConstants.Tracker.STATUS_APPLIED,
+          )
         isNew = true
       }
     } else {
@@ -147,29 +170,35 @@ class TrackerService(
     val saved = entries.save(entry)
     val job = findJob(saved.jobId)
     if (!isNew && oldStatus != AppConstants.Tracker.STATUS_APPLIED) {
-      notifications.create(saved.userId,
+      notifications.create(
+        saved.userId,
         AppConstants.Notification.TYPE_TRACKER_CHANGED,
         AppConstants.Notification.TRACKER_TITLE,
-        String.format(AppConstants.Notification.TRACKER_BODY_FORMAT,
-          job.title, label(AppConstants.Tracker.STATUS_APPLIED)),
-        AppConstants.Notification.LINK_TRACKER)
+        String.format(
+          AppConstants.Notification.TRACKER_BODY_FORMAT,
+          job.title,
+          label(AppConstants.Tracker.STATUS_APPLIED),
+        ),
+        AppConstants.Notification.LINK_TRACKER,
+      )
     }
     return TrackerDto.from(saved, job)
   }
 
   private fun findOwned(id: UUID): TrackerEntry {
     val userId = SecurityUtil.currentUserId()
-    return entries.findById(id)
+    return entries
+      .findById(id)
       .filter { e -> e.userId == userId }
       .orElseThrow {
         ResponseStatusException(HttpStatus.NOT_FOUND, AppConstants.Errors.TRACKER_NOT_FOUND)
       }
   }
 
-  private fun findJob(jobId: UUID): Job {
-    return jobs.findById(jobId)
+  private fun findJob(jobId: UUID): Job =
+    jobs
+      .findById(jobId)
       .orElseThrow {
         ResponseStatusException(HttpStatus.NOT_FOUND, AppConstants.Errors.JOB_NOT_FOUND)
       }
-  }
 }

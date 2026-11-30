@@ -38,7 +38,7 @@ export default function ApprovalsPage() {
   }, [queryClient]);
 
   async function handleDecision(id: string, decision: "approve" | "reject") {
-    // F6: the backend now executes an approved APPLY_JOB (tracker entry
+    // F6: the backend now executes an approved MARK_AS_APPLIED (tracker entry
     // → APPLIED) in the same transaction as the approval, so the update
     // survives the browser closing. The client-side calls below are
     // best-effort refreshes of that same state (idempotent) — never the
@@ -51,7 +51,7 @@ export default function ApprovalsPage() {
       // W2 apply flow (contract §6): the backend already flipped the
       // tracker entry to APPLIED; this re-applies the same state from the
       // payload's trackerId and refreshes the tracker query.
-      if (decision === "approve" && decided.action === "APPLY_JOB") {
+      if (decision === "approve" && decided.action === "MARK_AS_APPLIED") {
         try {
           const payload = JSON.parse(decided.payload) as { trackerId?: string };
           if (payload.trackerId) {

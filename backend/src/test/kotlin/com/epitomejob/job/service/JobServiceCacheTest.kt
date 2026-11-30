@@ -25,48 +25,56 @@ import java.time.Instant
  */
 @ExtendWith(MockitoExtension::class)
 class JobServiceCacheTest {
-
   @Mock
   private lateinit var jobs: JobRepository
 
   @Mock
   private lateinit var provider: JobProvider
 
-  private val mapper: ObjectMapper = ObjectMapper()
-    .registerModule(KotlinModule.Builder().build())
-    .registerModule(JavaTimeModule())
+  private val mapper: ObjectMapper =
+    ObjectMapper()
+      .registerModule(KotlinModule.Builder().build())
+      .registerModule(JavaTimeModule())
 
-  private fun job(): Job {
-    return Job(
-      "Backend Engineer", "Northwind", "Reston, VA", "Hybrid", 120000, 160000, true,
-      listOf("Java"), "Summary.", "Backend", Instant.parse("2026-11-10T09:00:00Z")
+  private fun job(): Job =
+    Job(
+      "Backend Engineer",
+      "Northwind",
+      "Reston, VA",
+      "Hybrid",
+      120000,
+      160000,
+      true,
+      listOf("Java"),
+      "Summary.",
+      "Backend",
+      Instant.parse("2026-11-10T09:00:00Z"),
     )
-  }
 
   @Test
   fun identicalSearchesHitTheCache() {
     val pageable = PageRequest.of(0, 20)
-    `when`(provider.search("backend", null, null, null, null, pageable))
+    `when`(provider.search(JobSearchCriteria(query = "backend", pageable = pageable)))
       .thenReturn(PageImpl(listOf(job()), pageable, 1))
     val service = JobService(jobs, provider, JobSearchCache(InMemoryJsonCache(), mapper))
 
-    service.search("backend", null, null, null, null, pageable)
-    val second = service.search("backend", null, null, null, null, pageable)
+    service.search(JobSearchCriteria(query = "backend", pageable = pageable))
+    val second = service.search(JobSearchCriteria(query = "backend", pageable = pageable))
 
-    verify(provider, times(1)).search("backend", null, null, null, null, pageable)
+    verify(provider, times(1)).search(JobSearchCriteria(query = "backend", pageable = pageable))
     assertEquals("Backend Engineer", second.content[0].title)
   }
 
   @Test
   fun noCacheMeansProviderEveryTime() {
     val pageable = PageRequest.of(0, 20)
-    `when`(provider.search("backend", null, null, null, null, pageable))
+    `when`(provider.search(JobSearchCriteria(query = "backend", pageable = pageable)))
       .thenReturn(PageImpl(listOf(job()), pageable, 1))
     val service = JobService(jobs, provider) // searchCache defaults to null
 
-    service.search("backend", null, null, null, null, pageable)
-    service.search("backend", null, null, null, null, pageable)
+    service.search(JobSearchCriteria(query = "backend", pageable = pageable))
+    service.search(JobSearchCriteria(query = "backend", pageable = pageable))
 
-    verify(provider, times(2)).search("backend", null, null, null, null, pageable)
+    verify(provider, times(2)).search(JobSearchCriteria(query = "backend", pageable = pageable))
   }
 }

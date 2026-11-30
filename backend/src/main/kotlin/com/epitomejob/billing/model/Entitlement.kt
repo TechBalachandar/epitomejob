@@ -21,28 +21,22 @@ class Entitlement(
   @Id
   @Column(name = "id", nullable = false)
   var id: UUID = UUID.randomUUID(),
-
   @Column(name = "user_id", nullable = false)
   var userId: UUID,
-
   @Column(name = "plan_code", nullable = false)
   var planCode: String,
-
   @Column(name = "status", nullable = false)
   var status: String = AppConstants.Billing.ENTITLEMENT_STATUS_ACTIVE,
-
   @Column(name = "started_at", nullable = false)
   var startedAt: Instant = Instant.now(),
-
   @Column(name = "expires_at")
-  var expiresAt: Instant?
+  var expiresAt: Instant?,
 ) {
-
   constructor(userId: UUID, planCode: String, status: String, expiresAt: Instant?) : this(
     id = UUID.randomUUID(),
     userId = userId,
     planCode = planCode,
     status = status,
-    expiresAt = expiresAt
+    expiresAt = expiresAt,
   )
 }

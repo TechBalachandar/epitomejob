@@ -50,7 +50,7 @@ healthcheck:
 | `ask_docs` | RAG hybrid vector + lexical query (RRF), topK 1–10 |
 | `update_profile` | **Proposes** Java approval `UPDATE_PROFILE` — never writes directly |
 | `draft_application` | LLM draft grounded in resume + job + profile, **proposed** as approval `DRAFT_APPLICATION` |
-| `apply_to_job` | **Proposes** Java approval `APPLY_JOB` — never applies directly |
+| `apply_to_job` | **Proposes** Java approval `MARK_AS_APPLIED` — never applies directly |
 
 Write rule: the three write tools only ever call `POST /approvals`
 (propose). Only the user approves. No blind auto-apply, ever.

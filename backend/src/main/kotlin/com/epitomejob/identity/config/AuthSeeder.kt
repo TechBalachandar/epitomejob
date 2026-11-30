@@ -16,9 +16,8 @@ import org.springframework.stereotype.Component
 @Profile("!prod")
 class AuthSeeder(
   private val users: UserRepository,
-  private val passwords: PasswordEncoder
+  private val passwords: PasswordEncoder,
 ) : CommandLineRunner {
-
   companion object {
     const val DEV_EMAIL = "dev@example.com"
     const val DEV_PASSWORD = "DevPass123!"
@@ -32,7 +31,8 @@ class AuthSeeder(
       users.save(User(DEV_EMAIL, passwords.encode(DEV_PASSWORD), DEV_FULL_NAME))
       log.warn(
         "DEV SEED ACCOUNT created: {} / {} — dev profile only, change it before any shared deployment.",
-        DEV_EMAIL, DEV_PASSWORD
+        DEV_EMAIL,
+        DEV_PASSWORD,
       )
     }
   }

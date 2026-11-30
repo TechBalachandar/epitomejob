@@ -3,8 +3,13 @@
 # agent (7:00 AM ET) can triage it and report at 7:05 AM ET.
 # Five suites (W4 §5b): backend (Surefire + JaCoCo), agent-brain unit
 # tests, agent-brain evals (judge skips without Ollama), web unit
-# (Vitest), web E2E (Playwright). Each test job writes one
-# qa-counts-<suite>.txt artifact; the report job collects them and
+# (Vitest), web E2E (Playwright) — plus, since Gate 3 (2026-11-29),
+# the four service suites: gateway (+ libs/epitomejob-common, built
+# with -am), eureka, MCP service, resume-builder. The integration gate
+# (GateJourneyIT + web E2E) is NOT a separate nightly job: backend-full
+# already runs every backend *IT (incl. GateJourneyIT) under mvn verify
+# and web-nightly already runs the Playwright E2E. Each test job writes
+# one qa-counts-<suite>.txt artifact; the report job collects them and
 # writes the verdict. Evals/ZAP/k6 note: ZAP + k6 are not part of W4.
 name: Nightly QA
 
@@ -203,9 +208,148 @@ jobs:
           name: qa-counts-web-e2e
           path: qa-counts-web-e2e.txt
 
+  gateway-nightly:
+    name: Gateway tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: gateway-service/pom.xml
+      - name: Run gateway + libs/epitomejob-common tests
+        run: mvn -B verify -pl gateway-service -am
+      - name: Write gateway counts
+        if: always()
+        run: |
+          # -am runs the libs/epitomejob-common tests too: sum both dirs.
+          G_RUN=0; G_FAIL=0; G_ERR=0
+          for D in gateway-service/target/surefire-reports libs/epitomejob-common/target/surefire-reports; do
+            if [ -d "$D" ]; then
+              C=$(awk -F'[:,]' '/Tests run/{run+=$2; fail+=$4; err+=$6} END{print (run+0)" "(fail+0)" "(err+0)}' "$D"/*.txt 2>/dev/null)
+              set -- $C
+              G_RUN=$((G_RUN + ${1:-0})); G_FAIL=$((G_FAIL + ${2:-0})); G_ERR=$((G_ERR + ${3:-0}))
+            fi
+          done
+          if [ "$G_RUN" != "0" ] || [ -d gateway-service/target/surefire-reports ] || [ -d libs/epitomejob-common/target/surefire-reports ]; then
+            echo "gateway $G_RUN $G_FAIL $G_ERR" > qa-counts-gateway.txt
+            echo "Gateway counts: $(cat qa-counts-gateway.txt)"
+          else
+            echo "No gateway surefire reports found — no count file written; the report job will mark gateway missing"
+          fi
+      - name: Upload gateway counts
+        if: always() && hashFiles('qa-counts-gateway.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-counts-gateway
+          path: qa-counts-gateway.txt
+
+  eureka-nightly:
+    name: Eureka tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: eureka-server/pom.xml
+      - name: Run Eureka tests
+        run: mvn -B verify -pl eureka-server -am
+      - name: Write Eureka counts
+        if: always()
+        run: |
+          if [ -d eureka-server/target/surefire-reports ]; then
+            COUNTS=$(awk -F'[:,]' '/Tests run/{run+=$2; fail+=$4; err+=$6} END{print (run+0)" "(fail+0)" "(err+0)}' eureka-server/target/surefire-reports/*.txt 2>/dev/null || echo "0 0 0")
+            set -- $COUNTS
+            echo "eureka $1 $2 $3" > qa-counts-eureka.txt
+            echo "Eureka counts: $(cat qa-counts-eureka.txt)"
+          else
+            echo "No eureka surefire reports found — no count file written; the report job will mark eureka missing"
+          fi
+      - name: Upload Eureka counts
+        if: always() && hashFiles('qa-counts-eureka.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-counts-eureka
+          path: qa-counts-eureka.txt
+
+  mcp-nightly:
+    name: MCP service tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install MCP service dependencies
+        run: pip install -r mcp-service/requirements.txt
+      - name: Run MCP service tests
+        run: python -m pytest mcp-service/tests -q --junitxml=pytest-mcp.xml
+      - name: Write MCP test counts
+        if: always()
+        run: |
+          if [ -f pytest-mcp.xml ]; then
+            # Sum tests/failures/errors/skipped over every <testsuite>
+            # in the JUnit XML. One line on purpose: a heredoc body
+            # would inherit the YAML block indent and Python rejects
+            # indented top-level statements.
+            COUNTS=$(python3 -c "import sys,xml.etree.ElementTree as ET;r=ET.parse(sys.argv[1]).getroot();print(*[sum(int(t.get(a,0)) for t in r.iter('testsuite')) for a in ('tests','failures','errors','skipped')])" pytest-mcp.xml)
+            set -- $COUNTS
+            echo "mcp-tests $1 $2 $3" > qa-counts-mcp-tests.txt
+            echo "MCP test counts: $(cat qa-counts-mcp-tests.txt)"
+          else
+            echo "No pytest-mcp.xml found — no count file written; the report job will mark mcp-tests missing"
+          fi
+      - name: Upload MCP test counts
+        if: always() && hashFiles('qa-counts-mcp-tests.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-counts-mcp-tests
+          path: qa-counts-mcp-tests.txt
+
+  resume-nightly:
+    name: Resume Builder tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: resume-builder-service/pom.xml
+      - name: Run Resume Builder tests
+        working-directory: resume-builder-service
+        run: mvn -B verify
+      - name: Write Resume Builder counts
+        if: always()
+        run: |
+          if [ -d resume-builder-service/target/surefire-reports ]; then
+            COUNTS=$(awk -F'[:,]' '/Tests run/{run+=$2; fail+=$4; err+=$6} END{print (run+0)" "(fail+0)" "(err+0)}' resume-builder-service/target/surefire-reports/*.txt 2>/dev/null || echo "0 0 0")
+            set -- $COUNTS
+            echo "resume-builder $1 $2 $3" > qa-counts-resume-builder.txt
+            echo "Resume Builder counts: $(cat qa-counts-resume-builder.txt)"
+          else
+            echo "No resume-builder surefire reports found — no count file written; the report job will mark resume-builder missing"
+          fi
+      - name: Upload Resume Builder counts
+        if: always() && hashFiles('qa-counts-resume-builder.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-counts-resume-builder
+          path: qa-counts-resume-builder.txt
+
   report:
     name: Nightly QA report
-    needs: [backend-full, python-nightly, web-nightly]
+    needs: [backend-full, python-nightly, web-nightly, gateway-nightly, eureka-nightly, mcp-nightly, resume-nightly]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -308,6 +452,46 @@ jobs:
             WE_LINE="- Web E2E tests: no data (count file missing)"
           fi
 
+          if [ -f qa-counts/qa-counts-gateway.txt ]; then
+            set -- $(cat qa-counts/qa-counts-gateway.txt)
+            GW_RUN=${2:-0}; GW_FAIL=${3:-0}; GW_ERR=${4:-0}
+            FAILURES=$((FAILURES + GW_FAIL)); ERRORS=$((ERRORS + GW_ERR))
+            GW_LINE="- Gateway tests (incl. libs/epitomejob-common): $GW_RUN run, $GW_FAIL failures, $GW_ERR errors"
+          else
+            MISSING="$MISSING gateway"
+            GW_LINE="- Gateway tests: no data (count file missing)"
+          fi
+
+          if [ -f qa-counts/qa-counts-eureka.txt ]; then
+            set -- $(cat qa-counts/qa-counts-eureka.txt)
+            EU_RUN=${2:-0}; EU_FAIL=${3:-0}; EU_ERR=${4:-0}
+            FAILURES=$((FAILURES + EU_FAIL)); ERRORS=$((ERRORS + EU_ERR))
+            EU_LINE="- Eureka tests: $EU_RUN run, $EU_FAIL failures, $EU_ERR errors"
+          else
+            MISSING="$MISSING eureka"
+            EU_LINE="- Eureka tests: no data (count file missing)"
+          fi
+
+          if [ -f qa-counts/qa-counts-mcp-tests.txt ]; then
+            set -- $(cat qa-counts/qa-counts-mcp-tests.txt)
+            MCP_RUN=${2:-0}; MCP_FAIL=${3:-0}; MCP_ERR=${4:-0}
+            FAILURES=$((FAILURES + MCP_FAIL)); ERRORS=$((ERRORS + MCP_ERR))
+            MCP_LINE="- MCP service tests: $MCP_RUN run, $MCP_FAIL failures, $MCP_ERR errors"
+          else
+            MISSING="$MISSING mcp-tests"
+            MCP_LINE="- MCP service tests: no data (count file missing)"
+          fi
+
+          if [ -f qa-counts/qa-counts-resume-builder.txt ]; then
+            set -- $(cat qa-counts/qa-counts-resume-builder.txt)
+            RB_RUN=${2:-0}; RB_FAIL=${3:-0}; RB_ERR=${4:-0}
+            FAILURES=$((FAILURES + RB_FAIL)); ERRORS=$((ERRORS + RB_ERR))
+            RB_LINE="- Resume Builder tests: $RB_RUN run, $RB_FAIL failures, $RB_ERR errors"
+          else
+            MISSING="$MISSING resume-builder"
+            RB_LINE="- Resume Builder tests: no data (count file missing)"
+          fi
+
           MISSING=$(echo "$MISSING" | sed 's/^ //; s/ /, /g')
           if [ -n "$MISSING" ]; then
             VERDICT="🔴 FAIL — missing: $MISSING"
@@ -323,6 +507,10 @@ jobs:
             echo "- Verdict: ${VERDICT}"
             echo "$B_LINE"
             echo "- Coverage (lines): $COVERAGE (gate: 80% lines / 70% branches)"
+            echo "$GW_LINE"
+            echo "$EU_LINE"
+            echo "$MCP_LINE"
+            echo "$RB_LINE"
             echo "$PT_LINE"
             echo "$PE_LINE"
             echo "$WU_LINE"

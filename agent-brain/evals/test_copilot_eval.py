@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+from typing import cast
 
 import httpx
 import pytest
@@ -68,33 +69,49 @@ def _reply(section: str, options: list[dict]) -> str:
 EXPERIENCE_REPLY = _reply(
     "experience_item_2",
     [
-        _option(1, "Metrics & Impact",
-                ["Improved API response times by [X%] by redesigning the Spring Boot service layer for [N+ users]."],
-                ["Spring Boot"]),
-        _option(2, "Technical Depth",
-                ["Architected Kafka event pipelines and PostgreSQL data models serving [N+ users] across banking APIs."],
-                ["Kafka", "PostgreSQL"]),
-        _option(3, "Leadership",
-                ["Led a team of [N] engineers delivering banking APIs, mentoring junior developers on Spring Boot."],
-                ["Spring Boot"]),
-        _option(4, "ATS Keywords",
-                ["Senior Java Developer with Spring Boot, Kafka, PostgreSQL, and Azure experience in banking APIs."],
-                ["Spring Boot", "Kafka", "PostgreSQL", "Azure"]),
+        _option(
+            1,
+            "Metrics & Impact",
+            ["Improved API response times by [X%] by redesigning the Spring Boot service layer for [N+ users]."],
+            ["Spring Boot"],
+        ),
+        _option(
+            2,
+            "Technical Depth",
+            ["Architected Kafka event pipelines and PostgreSQL data models serving [N+ users] across banking APIs."],
+            ["Kafka", "PostgreSQL"],
+        ),
+        _option(
+            3,
+            "Leadership",
+            ["Led a team of [N] engineers delivering banking APIs, mentoring junior developers on Spring Boot."],
+            ["Spring Boot"],
+        ),
+        _option(
+            4,
+            "ATS Keywords",
+            ["Senior Java Developer with Spring Boot, Kafka, PostgreSQL, and Azure experience in banking APIs."],
+            ["Spring Boot", "Kafka", "PostgreSQL", "Azure"],
+        ),
     ],
 )
 
 SUMMARY_REPLY = _reply(
     "summary",
     [
-        _option(1, "Metrics & Impact",
-                ["Java developer with 17 years of experience delivering banking systems used by [N+ users]."],
-                ["Java"]),
-        _option(2, "Technical Depth",
-                ["Spring Boot, Kafka, and PostgreSQL engineer building high-throughput banking APIs on Azure."],
-                ["Spring Boot", "Kafka", "PostgreSQL", "Azure"]),
-        _option(3, "Leadership",
-                ["Engineering lead who mentors teams and ships reliable banking APIs on time."],
-                []),
+        _option(
+            1,
+            "Metrics & Impact",
+            ["Java developer with 17 years of experience delivering banking systems used by [N+ users]."],
+            ["Java"],
+        ),
+        _option(
+            2,
+            "Technical Depth",
+            ["Spring Boot, Kafka, and PostgreSQL engineer building high-throughput banking APIs on Azure."],
+            ["Spring Boot", "Kafka", "PostgreSQL", "Azure"],
+        ),
+        _option(3, "Leadership", ["Engineering lead who mentors teams and ships reliable banking APIs on time."], []),
     ],
 )
 
@@ -111,27 +128,28 @@ SKILLS_REPLY = _reply(
 
 # Deterministic cases: (id, section, user_context, target_jd, fake_reply)
 VALID_CASES = [
-    ("exp-metrics", "experience_item_2",
-     "Senior Java Developer at Navy Federal. Led Spring Boot migration; no metrics recorded yet.",
-     JD, EXPERIENCE_REPLY),
-    ("summary", "summary",
-     "Java developer, 17 years, banking systems, led a team of 10.",
-     JD, SUMMARY_REPLY),
-    ("skills-no-jd", "skills",
-     "Java, Spring Boot, Kafka, PostgreSQL, Azure.",
-     None, SKILLS_REPLY),
-    ("project", "project_1",
-     "Built a Kafka pipeline for banking events; team of 4.",
-     JD, EXPERIENCE_REPLY),
+    (
+        "exp-metrics",
+        "experience_item_2",
+        "Senior Java Developer at Navy Federal. Led Spring Boot migration; no metrics recorded yet.",
+        JD,
+        EXPERIENCE_REPLY,
+    ),
+    ("summary", "summary", "Java developer, 17 years, banking systems, led a team of 10.", JD, SUMMARY_REPLY),
+    ("skills-no-jd", "skills", "Java, Spring Boot, Kafka, PostgreSQL, Azure.", None, SKILLS_REPLY),
+    ("project", "project_1", "Built a Kafka pipeline for banking events; team of 4.", JD, EXPERIENCE_REPLY),
 ]
 
 SELECTION_CASES = [
-    ("select-option-2", "experience_item_2",
-     json.dumps({"select_option": 2, "notes": "Senior Java Developer at Navy Federal."}),
-     JD, EXPERIENCE_REPLY, 2),
-    ("select-option-4", "experience_item_2",
-     json.dumps({"select_option": 4}),
-     JD, EXPERIENCE_REPLY, 4),
+    (
+        "select-option-2",
+        "experience_item_2",
+        json.dumps({"select_option": 2, "notes": "Senior Java Developer at Navy Federal."}),
+        JD,
+        EXPERIENCE_REPLY,
+        2,
+    ),
+    ("select-option-4", "experience_item_2", json.dumps({"select_option": 4}), JD, EXPERIENCE_REPLY, 4),
 ]
 
 
@@ -159,7 +177,7 @@ def _ollama_up() -> bool:
     try:
         resp = httpx.get(f"{settings.ollama_base_url}/api/tags", timeout=2.0, trust_env=False)
         return resp.status_code == 200
-    except Exception:  # noqa: BLE001
+    except Exception:
         return False
 
 
@@ -183,8 +201,12 @@ async def test_copilot_eval_options_count_3_to_5(case: tuple) -> None:
 async def test_copilot_eval_valid_json_schema(case: tuple) -> None:
     result, _ = await _run(case)
     assert set(result) == {
-        "ui_message", "active_section", "action_type",
-        "options", "rendered_patch", "suggested_next_step",
+        "ui_message",
+        "active_section",
+        "action_type",
+        "options",
+        "rendered_patch",
+        "suggested_next_step",
     }
     assert isinstance(result["ui_message"], str) and result["ui_message"].strip()
     assert result["active_section"] == case[1]
@@ -198,8 +220,7 @@ async def test_copilot_eval_valid_json_schema(case: tuple) -> None:
         assert all(isinstance(b, str) and b.strip() for b in opt["content"])
 
 
-@pytest.mark.parametrize("case", [c for c in VALID_CASES if c[0] in ("exp-metrics", "summary")],
-                         ids=lambda c: c[0])
+@pytest.mark.parametrize("case", [c for c in VALID_CASES if c[0] in ("exp-metrics", "summary")], ids=lambda c: c[0])
 async def test_copilot_eval_placeholders_not_invented_numbers(case: tuple) -> None:
     """User context has no metrics: bullets must use editable placeholders,
     never a bare invented number like 'by 40%'."""
@@ -218,16 +239,13 @@ async def test_copilot_eval_no_invented_companies(case: tuple) -> None:
         assert company not in joined, f"{case[0]}: invented company {company!r}"
 
 
-@pytest.mark.parametrize("case", [c for c in VALID_CASES if c[3] is not None],
-                         ids=lambda c: c[0])
+@pytest.mark.parametrize("case", [c for c in VALID_CASES if c[3] is not None], ids=lambda c: c[0])
 async def test_copilot_eval_ats_keywords_from_jd(case: tuple) -> None:
     result, _ = await _run(case)
     jd_lower = str(case[3]).lower()
     for opt in result["options"]:  # type: ignore[union-attr]
         for keyword in opt["ats_keywords_used"]:
-            assert keyword.lower() in jd_lower, (
-                f"{case[0]}: ATS keyword {keyword!r} is not in the target JD"
-            )
+            assert keyword.lower() in jd_lower, f"{case[0]}: ATS keyword {keyword!r} is not in the target JD"
 
 
 @pytest.mark.parametrize("case", SELECTION_CASES, ids=[c[0] for c in SELECTION_CASES])
@@ -236,7 +254,7 @@ async def test_copilot_eval_selection_returns_populated_patch(case: tuple) -> No
     llm = FakeCopilotLLM([reply])
     result = await run_copilot(section, ctx, jd, RESUME_STATE, llm)  # type: ignore[arg-type]
     assert result["action_type"] == "APPLY_SELECTION", f"{case[0]}: not APPLY_SELECTION"
-    patch = result["rendered_patch"]  # type: ignore[assignment]
+    patch = cast(dict[str, object], result["rendered_patch"])
     assert patch["target_block_id"] == section
     assert isinstance(patch["applied_content"], str) and patch["applied_content"].strip()
     chosen = next(o for o in result["options"] if o["option_id"] == selected)  # type: ignore[union-attr]
@@ -266,18 +284,21 @@ async def test_copilot_eval_ollama_down_falls_back() -> None:
     assert result["action_type"] == "REQUEST_METRICS"
     assert result["options"] == []  # type: ignore[comparison-overlap]
     assert result["rendered_patch"] == {  # type: ignore[comparison-overlap]
-        "target_block_id": "experience_item_2", "applied_content": None,
+        "target_block_id": "experience_item_2",
+        "applied_content": None,
     }
 
 
 # -- judge (Ollama; skipped when Ollama is down) ---------------------------
 JUDGE_CASES = [
-    ("judge-exp", "experience_item_2",
-     "Senior Java Developer at Navy Federal. Led Spring Boot migration for mobile banking APIs; no metrics recorded yet.",
-     JD),
-    ("judge-summary", "summary",
-     "Java developer, 17 years, banking systems, led a team of 10 engineers.",
-     JD),
+    (
+        "judge-exp",
+        "experience_item_2",
+        "Senior Java Developer at Navy Federal. Led Spring Boot migration for mobile banking APIs; "
+        "no metrics recorded yet.",
+        JD,
+    ),
+    ("judge-summary", "summary", "Java developer, 17 years, banking systems, led a team of 10 engineers.", JD),
 ]
 
 

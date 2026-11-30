@@ -1,12 +1,11 @@
 package com.epitomejob.common.config
 
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class OpenApiConfigTest {
-
   @Test
   fun openApiHasInfoAndBearerSecurity() {
     val openApi = OpenApiConfig().epitomeJobOpenApi()

@@ -29,7 +29,6 @@ import java.util.stream.IntStream
 
 @ExtendWith(MockitoExtension::class)
 class ProfileServiceTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
   }
@@ -44,7 +43,9 @@ class ProfileServiceTest {
   fun stubUser() {
     // Lenient: validation-failure tests throw before the response is
     // built, so they never touch the user lookup.
-    Mockito.lenient().`when`(users.findById(USER_ID))
+    Mockito
+      .lenient()
+      .`when`(users.findById(USER_ID))
       .thenReturn(Optional.of(User("test@example.com", null, "Test User")))
   }
 
@@ -58,9 +59,7 @@ class ProfileServiceTest {
       UsernamePasswordAuthenticationToken(USER_ID.toString(), null, listOf())
   }
 
-  private fun service(): ProfileService {
-    return ProfileService(profiles, users)
-  }
+  private fun service(): ProfileService = ProfileService(profiles, users)
 
   @Test
   fun upsertCreatesProfileAndScoresCompleteness() {
@@ -68,11 +67,23 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.empty())
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        "Java Developer", null, "Reston, VA", "REMOTE", null, null, null, null, null, null, null, null
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          "Java Developer",
+          null,
+          "Reston, VA",
+          "REMOTE",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ),
       )
-    )
 
     assertEquals("Java Developer", response.headline)
     assertEquals(emptyList<String>(), response.skills, "no skills set yet")
@@ -91,11 +102,23 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.of(existing))
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, "Reston, VA", null, null, null, null, null, null, null, null, null
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          "Reston, VA",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ),
       )
-    )
 
     assertEquals("Old headline", response.headline, "null fields must not overwrite")
     assertEquals(40, response.completeness, "headline + location = 40")
@@ -134,24 +157,35 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.empty())
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, null, null, null, null,
-        listOf("  Spring Boot ", "Java", "Java", "", "   ", "LangGraph"),
-        null, null, null, null, null
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          listOf("  Spring Boot ", "Java", "Java", "", "   ", "LangGraph"),
+          null,
+          null,
+          null,
+          null,
+          null,
+        ),
       )
-    )
 
     assertEquals(
       listOf("Java", "LangGraph", "Spring Boot"),
-      response.skills, "trimmed, deduped, sorted alphabetically"
+      response.skills,
+      "trimmed, deduped, sorted alphabetically",
     )
     val saved: ArgumentCaptor<Profile> = ArgumentCaptor.forClass(Profile::class.java)
     verify(profiles).save(saved.capture())
     assertEquals(
       listOf("Spring Boot", "Java", "LangGraph"),
       saved.value.skills.toList(),
-      "entity keeps request order after trim/dedupe"
+      "entity keeps request order after trim/dedupe",
     )
   }
 
@@ -162,11 +196,23 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
     val thirty = IntStream.rangeClosed(1, 30).mapToObj { i -> "Skill$i" }.toList()
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, null, null, null, null, thirty, null, null, null, null, null
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          thirty,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ),
       )
-    )
 
     assertEquals(30, response.skills.size)
   }
@@ -179,11 +225,23 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.of(existing))
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, null, null, null, null, listOf(), null, null, null, null, null
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          listOf(),
+          null,
+          null,
+          null,
+          null,
+          null,
+        ),
       )
-    )
 
     assertEquals(emptyList<String>(), response.skills)
     val saved: ArgumentCaptor<Profile> = ArgumentCaptor.forClass(Profile::class.java)
@@ -199,11 +257,23 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.of(existing))
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, null, null, null, null, null, null, null, null, null, null
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ),
       )
-    )
 
     assertEquals(listOf("Java"), response.skills, "null skills must not overwrite")
   }
@@ -214,12 +284,23 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.empty())
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, null, null, null, null, null,
-        LocalDate.of(2026, 10, 15), "EUR", "PUBLIC", null, null
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          LocalDate.of(2026, 10, 15),
+          "EUR",
+          "PUBLIC",
+          null,
+          null,
+        ),
       )
-    )
 
     assertEquals(LocalDate.of(2026, 10, 15), response.h1bClockStartDate)
     assertEquals("EUR", response.currency)
@@ -234,15 +315,28 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.of(existing))
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, null, null, null, null, null, null, null, null, null, null
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ),
       )
-    )
 
     assertEquals(
-      LocalDate.of(2026, 10, 15), response.h1bClockStartDate,
-      "null clock date must not overwrite"
+      LocalDate.of(2026, 10, 15),
+      response.h1bClockStartDate,
+      "null clock date must not overwrite",
     )
   }
 
@@ -250,13 +344,25 @@ class ProfileServiceTest {
   fun upsertBadVisibilityIs400() {
     authenticate()
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().upsertMe(
-        ProfileUpdateRequest(
-          null, null, null, null, null, null, null, null, null, "SECRET", null, null
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().upsertMe(
+          ProfileUpdateRequest(
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "SECRET",
+            null,
+            null,
+          ),
         )
-      )
-    }
+      }
 
     assertEquals(400, ex.statusCode.value())
   }
@@ -274,16 +380,28 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.of(existing))
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, null, null, null, null,
-        listOf("Java", "LangGraph"), LocalDate.of(2026, 10, 15), null, null, null, null
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          listOf("Java", "LangGraph"),
+          LocalDate.of(2026, 10, 15),
+          null,
+          null,
+          null,
+          null,
+        ),
       )
-    )
 
     assertEquals(
-      100, response.completeness,
-      "skills + clock date add no completeness points"
+      100,
+      response.completeness,
+      "skills + clock date add no completeness points",
     )
     assertEquals(listOf("Java", "LangGraph"), response.skills)
 
@@ -304,24 +422,36 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.empty())
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, null, null, null, null, null, null, null, null,
-        "https://www.linkedin.com/in/balachandar-jeldi", "H1B"
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://www.linkedin.com/in/balachandar-jeldi",
+          "H1B",
+        ),
       )
-    )
 
     assertEquals("https://www.linkedin.com/in/balachandar-jeldi", response.linkedinUrl)
     assertEquals("H1B", response.workAuthorization)
     assertEquals(
-      0, response.completeness,
-      "LinkedIn URL + work authorisation add no completeness points"
+      0,
+      response.completeness,
+      "LinkedIn URL + work authorisation add no completeness points",
     )
     val saved: ArgumentCaptor<Profile> = ArgumentCaptor.forClass(Profile::class.java)
     verify(profiles).save(saved.capture())
     assertEquals(
       "https://www.linkedin.com/in/balachandar-jeldi",
-      saved.value.linkedinUrl
+      saved.value.linkedinUrl,
     )
     assertEquals("H1B", saved.value.workAuthorization)
   }
@@ -331,14 +461,25 @@ class ProfileServiceTest {
     authenticate()
     // Validation runs before the profile is loaded: no repository stub here —
     // a stubbed findByUserId would be unused and Mockito strict stubs fail.
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().upsertMe(
-        ProfileUpdateRequest(
-          null, null, null, null, null, null, null, null, null, null,
-          "www.linkedin.com/in/balachandar-jeldi", null
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().upsertMe(
+          ProfileUpdateRequest(
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "www.linkedin.com/in/balachandar-jeldi",
+            null,
+          ),
         )
-      )
-    }
+      }
 
     assertEquals(400, ex.statusCode.value())
     assertEquals(AppConstants.Errors.INVALID_LINKEDIN_URL, ex.reason)
@@ -348,14 +489,25 @@ class ProfileServiceTest {
   fun upsertBadWorkAuthorizationIs400() {
     authenticate()
     // Validation runs before the profile is loaded: no repository stub.
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().upsertMe(
-        ProfileUpdateRequest(
-          null, null, null, null, null, null, null, null, null, null,
-          null, "CITIZEN"
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().upsertMe(
+          ProfileUpdateRequest(
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "CITIZEN",
+          ),
         )
-      )
-    }
+      }
 
     assertEquals(400, ex.statusCode.value())
     assertEquals(AppConstants.Errors.INVALID_WORK_AUTHORIZATION, ex.reason)
@@ -370,15 +522,28 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.of(existing))
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, "Reston, VA", null, null, null, null, null, null, null, null, null
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          "Reston, VA",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ),
       )
-    )
 
     assertEquals(
-      "https://www.linkedin.com/in/balachandar-jeldi", response.linkedinUrl,
-      "null LinkedIn URL must not overwrite"
+      "https://www.linkedin.com/in/balachandar-jeldi",
+      response.linkedinUrl,
+      "null LinkedIn URL must not overwrite",
     )
     assertEquals("EAD", response.workAuthorization, "null work authorisation must not overwrite")
   }
@@ -396,16 +561,28 @@ class ProfileServiceTest {
     Mockito.`when`(profiles.findByUserId(USER_ID)).thenReturn(Optional.of(existing))
     Mockito.`when`(profiles.save(any())).thenAnswer { inv -> inv.getArgument(0) }
 
-    val response = service().upsertMe(
-      ProfileUpdateRequest(
-        null, null, null, null, null, null, null, null, null, null,
-        "https://www.linkedin.com/in/balachandar-jeldi", "US_CITIZEN"
+    val response =
+      service().upsertMe(
+        ProfileUpdateRequest(
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://www.linkedin.com/in/balachandar-jeldi",
+          "US_CITIZEN",
+        ),
       )
-    )
 
     assertEquals(
-      100, response.completeness,
-      "LinkedIn URL + work authorisation add no completeness points"
+      100,
+      response.completeness,
+      "LinkedIn URL + work authorisation add no completeness points",
     )
   }
 }

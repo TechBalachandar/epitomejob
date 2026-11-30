@@ -13,18 +13,14 @@ import java.util.UUID
 class Resume(
   @field:Column(nullable = false)
   var userId: UUID,
-
   @field:Column(nullable = false)
   var blobPath: String,
-
   @field:Column(nullable = false)
   var fileName: String,
-
   @field:Column(nullable = false)
   var fileType: String,
-
   @field:Column(nullable = false)
-  var fileSize: Int
+  var fileSize: Int,
 ) {
   @field:Id
   var id: UUID = UUID.randomUUID()

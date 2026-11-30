@@ -18,28 +18,23 @@ import org.springframework.context.annotation.Configuration
  */
 @Configuration
 class BillingProviderConfig {
-
   @Bean
   @ConditionalOnProperty(
     name = [AppConstants.Billing.FEATURE_PROVIDER],
     havingValue = AppConstants.Billing.PROVIDER_STRIPE,
-    matchIfMissing = true
+    matchIfMissing = true,
   )
   fun stripeBillingProvider(
     @Value("\${STRIPE_SECRET_KEY:}") secretKey: String,
     @Value("\${STRIPE_WEBHOOK_SECRET:}") webhookSecret: String,
     @Value("\${app.public-url:http://localhost:3000}") publicUrl: String,
-    objectMapper: ObjectMapper
-  ): BillingProvider {
-    return StripeBillingProvider(secretKey, webhookSecret, publicUrl, objectMapper)
-  }
+    objectMapper: ObjectMapper,
+  ): BillingProvider = StripeBillingProvider(secretKey, webhookSecret, publicUrl, objectMapper)
 
   @Bean
   @ConditionalOnProperty(
     name = [AppConstants.Billing.FEATURE_PROVIDER],
-    havingValue = AppConstants.Billing.PROVIDER_FAKE
+    havingValue = AppConstants.Billing.PROVIDER_FAKE,
   )
-  fun fakeBillingProvider(objectMapper: ObjectMapper): BillingProvider {
-    return FakeBillingProvider(objectMapper)
-  }
+  fun fakeBillingProvider(objectMapper: ObjectMapper): BillingProvider = FakeBillingProvider(objectMapper)
 }

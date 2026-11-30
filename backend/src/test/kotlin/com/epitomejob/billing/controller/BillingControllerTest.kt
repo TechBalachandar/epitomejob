@@ -35,7 +35,6 @@ import java.util.UUID
 @WebMvcTest(BillingController::class)
 @Import(SecurityConfig::class)
 class BillingControllerTest {
-
   companion object {
     private val USER_ID = UUID.randomUUID()
     private val SESSION_ID = UUID.randomUUID()
@@ -57,22 +56,44 @@ class BillingControllerTest {
     whenever(jwt.parse("test-token")).thenReturn(claims)
   }
 
-  private fun seedPlans(): List<PlanDto> {
-    return listOf(
-      PlanDto("SPRINT_PASS", "Sprint Pass", 7900, "USD", 30,
-        "30 days of full access — one-time payment.", true),
-      PlanDto("LIFETIME", "Lifetime", 14900, "USD", null,
-        "Lifetime access — one-time payment.", true),
-      PlanDto("HUMAN_REVIEWED", "Human-Reviewed Package", 29900, "USD", null,
-        "Human-reviewed resume + plan. Fulfilled manually by our team — we contact you after checkout.", true))
-  }
+  private fun seedPlans(): List<PlanDto> =
+    listOf(
+      PlanDto(
+        "SPRINT_PASS",
+        "Sprint Pass",
+        7900,
+        "USD",
+        30,
+        "30 days of full access — one-time payment.",
+        true,
+      ),
+      PlanDto(
+        "LIFETIME",
+        "Lifetime",
+        14900,
+        "USD",
+        null,
+        "Lifetime access — one-time payment.",
+        true,
+      ),
+      PlanDto(
+        "HUMAN_REVIEWED",
+        "Human-Reviewed Package",
+        29900,
+        "USD",
+        null,
+        "Human-reviewed resume + plan. Fulfilled manually by our team — we contact you after checkout.",
+        true,
+      ),
+    )
 
   @Test
   fun statusIs200EvenWithoutOtherMocks() {
     authenticate()
     whenever(service.status()).thenReturn(BillingStatusResponse(true, "fake"))
 
-    mockMvc.perform(get("/billing/status").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/billing/status").header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.enabled").value(true))
       .andExpect(jsonPath("$.provider").value("fake"))
@@ -80,7 +101,8 @@ class BillingControllerTest {
 
   @Test
   fun statusWithoutTokenIsForbidden() {
-    mockMvc.perform(get("/billing/status"))
+    mockMvc
+      .perform(get("/billing/status"))
       .andExpect(status().isForbidden)
   }
 
@@ -89,7 +111,8 @@ class BillingControllerTest {
     authenticate()
     whenever(service.listPlans()).thenReturn(seedPlans())
 
-    mockMvc.perform(get("/billing/plans").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/billing/plans").header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk)
       .andExpect(jsonPath("$[0].code").value("SPRINT_PASS"))
       .andExpect(jsonPath("$[0].priceCents").value(7900))
@@ -106,26 +129,30 @@ class BillingControllerTest {
     whenever(service.listPlans())
       .thenThrow(ResponseStatusException(HttpStatus.NOT_FOUND, "Billing is not enabled"))
 
-    mockMvc.perform(get("/billing/plans").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/billing/plans").header("Authorization", "Bearer test-token"))
       .andExpect(status().isNotFound)
   }
 
   @Test
   fun plansWithoutTokenIsForbidden() {
-    mockMvc.perform(get("/billing/plans"))
+    mockMvc
+      .perform(get("/billing/plans"))
       .andExpect(status().isForbidden)
   }
 
   @Test
   fun checkoutReturns201() {
     authenticate()
-    whenever(service.checkout(eq("SPRINT_PASS"))).thenReturn(
-      CheckoutResponse(SESSION_ID, "fake", null, "CREATED"))
+    whenever(service.checkout(eq("SPRINT_PASS"))).thenReturn(CheckoutResponse(SESSION_ID, "fake", null, "CREATED"))
 
-    mockMvc.perform(post("/billing/checkout").header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"planCode\": \"SPRINT_PASS\"}"))
-      .andExpect(status().isCreated)
+    mockMvc
+      .perform(
+        post("/billing/checkout")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"planCode\": \"SPRINT_PASS\"}"),
+      ).andExpect(status().isCreated)
       .andExpect(jsonPath("$.checkoutSessionId").value(SESSION_ID.toString()))
       .andExpect(jsonPath("$.provider").value("fake"))
       .andExpect(jsonPath("$.checkoutUrl").doesNotExist())
@@ -135,13 +162,17 @@ class BillingControllerTest {
   @Test
   fun checkoutHumanReviewedReturnsPendingManual() {
     authenticate()
-    whenever(service.checkout(eq("HUMAN_REVIEWED"))).thenReturn(
-      CheckoutResponse(SESSION_ID, "fake", null, "PENDING_MANUAL"))
+    whenever(
+      service.checkout(eq("HUMAN_REVIEWED")),
+    ).thenReturn(CheckoutResponse(SESSION_ID, "fake", null, "PENDING_MANUAL"))
 
-    mockMvc.perform(post("/billing/checkout").header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"planCode\": \"HUMAN_REVIEWED\"}"))
-      .andExpect(status().isCreated)
+    mockMvc
+      .perform(
+        post("/billing/checkout")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"planCode\": \"HUMAN_REVIEWED\"}"),
+      ).andExpect(status().isCreated)
       .andExpect(jsonPath("$.checkoutUrl").doesNotExist())
       .andExpect(jsonPath("$.status").value("PENDING_MANUAL"))
   }
@@ -151,10 +182,13 @@ class BillingControllerTest {
     authenticate()
     whenever(service.checkout(any())).thenThrow(AlreadyEntitledException())
 
-    mockMvc.perform(post("/billing/checkout").header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"planCode\": \"SPRINT_PASS\"}"))
-      .andExpect(status().isConflict)
+    mockMvc
+      .perform(
+        post("/billing/checkout")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"planCode\": \"SPRINT_PASS\"}"),
+      ).andExpect(status().isConflict)
       .andExpect(jsonPath("$.code").value("ALREADY_ENTITLED"))
   }
 
@@ -163,10 +197,13 @@ class BillingControllerTest {
     authenticate()
     whenever(service.checkout(any())).thenThrow(BillingNotConfiguredException())
 
-    mockMvc.perform(post("/billing/checkout").header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"planCode\": \"SPRINT_PASS\"}"))
-      .andExpect(status().isServiceUnavailable)
+    mockMvc
+      .perform(
+        post("/billing/checkout")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"planCode\": \"SPRINT_PASS\"}"),
+      ).andExpect(status().isServiceUnavailable)
       .andExpect(jsonPath("$.code").value("BILLING_NOT_CONFIGURED"))
       .andExpect(jsonPath("$.message").value("Billing is not connected yet — no payment is taken."))
   }
@@ -177,20 +214,25 @@ class BillingControllerTest {
     whenever(service.checkout(any()))
       .thenThrow(ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found"))
 
-    mockMvc.perform(post("/billing/checkout").header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"planCode\": \"NOPE\"}"))
-      .andExpect(status().isNotFound)
+    mockMvc
+      .perform(
+        post("/billing/checkout")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"planCode\": \"NOPE\"}"),
+      ).andExpect(status().isNotFound)
   }
 
   @Test
   fun webhookNeedsNoAuth() {
     whenever(service.handleWebhook(anyOrNull(), anyOrNull())).thenReturn(WebhookResponse(true))
 
-    mockMvc.perform(post("/billing/webhook")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"providerSessionId\": \"fake_abc\", \"type\": \"CHECKOUT_COMPLETED\"}"))
-      .andExpect(status().isOk)
+    mockMvc
+      .perform(
+        post("/billing/webhook")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"providerSessionId\": \"fake_abc\", \"type\": \"CHECKOUT_COMPLETED\"}"),
+      ).andExpect(status().isOk)
       .andExpect(jsonPath("$.received").value(true))
   }
 
@@ -199,19 +241,27 @@ class BillingControllerTest {
     whenever(service.handleWebhook(anyOrNull(), anyOrNull()))
       .thenThrow(ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown checkout session"))
 
-    mockMvc.perform(post("/billing/webhook")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"providerSessionId\": \"fake_nope\", \"type\": \"CHECKOUT_COMPLETED\"}"))
-      .andExpect(status().isBadRequest)
+    mockMvc
+      .perform(
+        post("/billing/webhook")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"providerSessionId\": \"fake_nope\", \"type\": \"CHECKOUT_COMPLETED\"}"),
+      ).andExpect(status().isBadRequest)
   }
 
   @Test
   fun entitlementMeReturnsActive() {
     authenticate()
-    whenever(service.myEntitlement()).thenReturn(EntitlementResponse("SPRINT_PASS", "ACTIVE",
-      Instant.parse("2026-12-12T00:00:00Z")))
+    whenever(service.myEntitlement()).thenReturn(
+      EntitlementResponse(
+        "SPRINT_PASS",
+        "ACTIVE",
+        Instant.parse("2026-12-12T00:00:00Z"),
+      ),
+    )
 
-    mockMvc.perform(get("/billing/entitlement/me").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/billing/entitlement/me").header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.planCode").value("SPRINT_PASS"))
       .andExpect(jsonPath("$.status").value("ACTIVE"))
@@ -223,7 +273,8 @@ class BillingControllerTest {
     authenticate()
     whenever(service.myEntitlement()).thenReturn(EntitlementResponse.none())
 
-    mockMvc.perform(get("/billing/entitlement/me").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/billing/entitlement/me").header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.planCode").doesNotExist())
       .andExpect(jsonPath("$.status").value("NONE"))
@@ -232,7 +283,8 @@ class BillingControllerTest {
 
   @Test
   fun entitlementMeWithoutTokenIsForbidden() {
-    mockMvc.perform(get("/billing/entitlement/me"))
+    mockMvc
+      .perform(get("/billing/entitlement/me"))
       .andExpect(status().isForbidden)
   }
 }

@@ -15,7 +15,7 @@
 #               (+ eureka and temporal, pulled in by depends_on: backend
 #               needs eureka started; agent-brain needs temporal healthy)
 #   LHCI leg:   gateway, web (+ redis, pulled in by the gateway)
-# Deliberately NOT started: kafka, elasticsearch, kibana, fluent-bit,
+# Deliberately NOT started: elasticsearch, kibana, fluent-bit,
 # jaeger, temporal-ui, temporal-worker, mcp-server. 9 of 17 services.
 # Two compose facts that bite in CI and are handled here:
 #   - pgdata/rustfsdata are EXTERNAL volumes (backend_pgdata /

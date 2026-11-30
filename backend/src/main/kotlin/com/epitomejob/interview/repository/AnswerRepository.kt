@@ -7,5 +7,9 @@ import java.util.UUID
 
 interface AnswerRepository : JpaRepository<Answer, UUID> {
   fun findBySessionId(sessionId: UUID): List<Answer>
-  fun findBySessionIdAndQuestionId(sessionId: UUID, questionId: UUID): Optional<Answer>
+
+  fun findBySessionIdAndQuestionId(
+    sessionId: UUID,
+    questionId: UUID,
+  ): Optional<Answer>
 }

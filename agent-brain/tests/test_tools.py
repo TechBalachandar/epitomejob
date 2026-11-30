@@ -5,6 +5,7 @@ Phase 5B: the functions moved from app.mcp.tools to app.coach_tools
 """
 
 import json
+from typing import cast
 
 import pytest
 
@@ -19,7 +20,6 @@ from app.coach_tools import (  # Phase 5B: was `app.mcp.tools`
     search_jobs,
     update_profile,
 )
-from app.rag.store import RagStore
 from tests.fakes import JOB_ID, RESUME_ID, TRACKER_ID, FakeJava, FakeOllama, FakeStore
 
 
@@ -38,8 +38,15 @@ async def test_search_jobs_trims_to_contract_shape() -> None:
     assert len(jobs) == 1
     job = jobs[0]
     assert set(job) == {
-        "id", "title", "company", "location", "workType",
-        "salaryMin", "salaryMax", "sponsorsH1b", "skills",
+        "id",
+        "title",
+        "company",
+        "location",
+        "workType",
+        "salaryMin",
+        "salaryMax",
+        "sponsorsH1b",
+        "skills",
     }
     assert job["title"] == "Senior AI Engineer"
 
@@ -54,7 +61,7 @@ async def test_search_jobs_limit_validation() -> None:
 async def test_parse_resume_preview_and_truncation() -> None:
     result = await parse_resume(_ctx(), RESUME_ID)
     assert result["resumeId"] == RESUME_ID
-    assert result["charCount"] > 0
+    assert cast(int, result["charCount"]) > 0
     assert result["truncated"] is False
     assert "Java developer" in str(result["textPreview"])
 
@@ -77,8 +84,9 @@ async def test_ask_docs_empty_when_ollama_down() -> None:
 
 async def test_ask_docs_returns_chunks_when_up() -> None:
     result = await ask_docs(_ctx(llm=FakeOllama(down=False)), "python jobs", top_k=1)
-    assert len(result["chunks"]) == 1
-    assert result["chunks"][0]["source"] in ("job", "resume")
+    chunks = cast(list[dict[str, object]], result["chunks"])
+    assert len(chunks) == 1
+    assert chunks[0]["source"] in ("job", "resume")
 
 
 async def test_ask_docs_excludes_other_users_resumes() -> None:
@@ -91,11 +99,10 @@ async def test_ask_docs_excludes_other_users_resumes() -> None:
         async def list_resumes(self) -> list[dict[str, object]]:
             return []
 
-    result = await ask_docs(
-        _ctx(java=NoResumesJava(), llm=FakeOllama(down=False)), "python jobs", top_k=5
-    )
-    assert [c["source"] for c in result["chunks"]] == ["job"]
-    assert all("resume:" not in c["docId"] for c in result["chunks"])
+    result = await ask_docs(_ctx(java=NoResumesJava(), llm=FakeOllama(down=False)), "python jobs", top_k=5)
+    chunks = cast(list[dict[str, object]], result["chunks"])
+    assert [c["source"] for c in chunks] == ["job"]
+    assert all("resume:" not in cast(str, c["docId"]) for c in chunks)
 
 
 async def test_update_profile_proposes_approval_never_writes() -> None:
@@ -104,7 +111,11 @@ async def test_update_profile_proposes_approval_never_writes() -> None:
     assert result == {"status": "proposed", "approvalId": "approval-1"}
     assert len(java.proposals) == 1
     assert java.proposals[0]["action"] == "UPDATE_PROFILE"
-    payload = json.loads(java.proposals[0]["payload"]) if isinstance(java.proposals[0]["payload"], str) else java.proposals[0]["payload"]
+    payload = (
+        json.loads(java.proposals[0]["payload"])
+        if isinstance(java.proposals[0]["payload"], str)
+        else java.proposals[0]["payload"]
+    )
     assert payload == {"fields": {"headline": "Senior AI Engineer"}}
     # No direct write call was recorded — only the proposal.
     assert java.calls == ["propose_approval:UPDATE_PROFILE"]
@@ -126,7 +137,7 @@ async def test_apply_to_job_proposes_only() -> None:
     java = FakeJava()
     result = await apply_to_job(_ctx(java=java), JOB_ID)
     assert result == {"status": "proposed", "approvalId": "approval-1"}
-    assert java.proposals[0]["action"] == "APPLY_JOB"
+    assert java.proposals[0]["action"] == "MARK_AS_APPLIED"
     payload = java.proposals[0]["payload"]
     # F6: the payload carries trackerId so the approvals page can update
     # the tracker when the user approves.
@@ -193,7 +204,7 @@ async def test_draft_application_proposes_with_preview() -> None:
     assert result["approvalId"] == "approval-1"
     assert "draftPreview" in result and len(str(result["draftPreview"])) > 0
     assert java.proposals[0]["action"] == "DRAFT_APPLICATION"
-    assert "draftText" in java.proposals[0]["payload"]
+    assert "draftText" in cast(dict[str, object], java.proposals[0]["payload"])
 
 
 async def test_apply_requires_job_id() -> None:

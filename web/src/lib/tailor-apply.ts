@@ -195,7 +195,7 @@ export function sectionDiffs(
 /**
  * Move the tracker entry for a job to APPLIED, creating it first when
  * none exists. ONLY call this after the user has approved the
- * APPLY_JOB approval — the approvals page already does this on approval;
+ * MARK_AS_APPLIED approval — the approvals page already does this on approval;
  * this is the reusable form of that same step. It must never run when
  * the approval is merely proposed.
  */

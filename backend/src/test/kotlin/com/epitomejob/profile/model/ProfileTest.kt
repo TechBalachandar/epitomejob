@@ -6,10 +6,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 class ProfileTest {
-
-  private fun profile(): Profile {
-    return Profile(UUID.randomUUID())
-  }
+  private fun profile(): Profile = Profile(UUID.randomUUID())
 
   @Test
   fun emptyProfileScoresZero() {
@@ -55,8 +52,9 @@ class ProfileTest {
     p.salaryMin = 150_000
     p.salaryMax = 200_000
     assertEquals(
-      100, p.computeCompleteness(),
-      "the five core fields still score exactly 100 with LinkedIn URL + work authorisation set"
+      100,
+      p.computeCompleteness(),
+      "the five core fields still score exactly 100 with LinkedIn URL + work authorisation set",
     )
   }
 
@@ -74,8 +72,9 @@ class ProfileTest {
     p.salaryMin = 150_000
     p.salaryMax = 200_000
     assertEquals(
-      100, p.computeCompleteness(),
-      "the five core fields still score exactly 100 with skills + clock set"
+      100,
+      p.computeCompleteness(),
+      "the five core fields still score exactly 100 with skills + clock set",
     )
   }
 }

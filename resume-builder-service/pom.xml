@@ -172,5 +172,28 @@
         </execution>
       </executions>
     </plugin>
+    <!-- Test JVMs run IPv4-only, like the Maven JVM itself (the
+         mvn-proxy wrapper exports -Djava.net.preferIPv4Stack=true via
+         MAVEN_OPTS, but surefire/failsafe forks do NOT inherit it).
+         Without it, "localhost" resolves IPv6-first and loopback HTTP
+         in tests (MockWebServer stubs) fails with "Connection reset"
+         where IPv6 loopback is blocked. @{argLine} (late evaluation)
+         keeps JaCoCo's agent, which prepare-agent appends to the same
+         property. Same fix as backend/pom.xml. -->
+    <plugin>
+      <groupId>org.apache.maven.plugins</groupId>
+      <artifactId>maven-surefire-plugin</artifactId>
+      <configuration>
+        <argLine>@{argLine} -Djava.net.preferIPv4Stack=true</argLine>
+      </configuration>
+    </plugin>
+    <plugin>
+      <groupId>org.apache.maven.plugins</groupId>
+      <artifactId>maven-failsafe-plugin</artifactId>
+      <version>3.5.2</version>
+      <configuration>
+        <argLine>@{argLine} -Djava.net.preferIPv4Stack=true</argLine>
+      </configuration>
+    </plugin>
   </plugins></build>
 </project>

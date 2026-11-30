@@ -2,7 +2,7 @@
 # Phase 5A: JAVA_BASE_URL is now http://backend:8081 (backend moved to
 # 8081) and API_URL is now http://gateway:8080 (web BFF goes through the
 # gateway). New keys: EUREKA_URL, OTEL_EXPORTER_OTLP_ENDPOINT,
-# KAFKA_BOOTSTRAP_SERVERS, REDIS_HOST, ELASTICSEARCH_HOSTS. Changing
+# REDIS_HOST, ELASTICSEARCH_HOSTS. Changing
 # JAVA_BASE_URL here updates agent-brain, mcp-server and temporal-worker
 # at once (all three read it from this ConfigMap); their own manifests
 # are otherwise UNCHANGED in 5A — except mcp-server's image (see its file).
@@ -64,7 +64,6 @@ data:
   # --- Phase 5A platform ---
   EUREKA_URL: "http://eureka:8761/eureka"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4317"
-  KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
   REDIS_HOST: "redis"
   REDIS_PORT: "6379"
   ELASTICSEARCH_HOSTS: "http://elasticsearch:9200"

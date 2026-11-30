@@ -1,5 +1,6 @@
 # Phase 5B (MCP split): DELIBERATE DUPLICATE of agent-brain's app/auth.py.
-# agent-brain still needs validate_token for /chat (app/main.py); the MCP server needs it for per-connection Bearer validation.
+# agent-brain still needs validate_token for /chat (app/main.py); the MCP
+# server needs it for per-connection Bearer validation.
 # Kept verbatim so behaviour is identical on both sides of the split.
 # There is intentionally no shared package: fix a bug here AND in
 # agent-brain's copy until a shared-helper decision is revisited.
@@ -41,9 +42,7 @@ async def validate_token(
         client = httpx.AsyncClient(base_url=java_base_url.rstrip("/"), timeout=10.0, trust_env=False)
     assert client is not None
     try:
-        resp = await client.get(
-            "/profiles/me", headers={"Authorization": f"Bearer {token}"}
-        )
+        resp = await client.get("/profiles/me", headers={"Authorization": f"Bearer {token}"})
     except (httpx.ConnectError, httpx.TimeoutException) as exc:
         raise JavaUnavailableError(f"could not reach Java at {java_base_url}: {exc}") from exc
     finally:

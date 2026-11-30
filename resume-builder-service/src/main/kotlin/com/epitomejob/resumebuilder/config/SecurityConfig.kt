@@ -11,18 +11,20 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /** Stateless security: /actuator/health is public, everything else needs a valid JWT. */
 @Configuration
 class SecurityConfig {
-
   @Bean
-  fun securityFilterChain(http: HttpSecurity, jwtAuthFilter: JwtAuthFilter): SecurityFilterChain {
-    return http
-        .csrf { it.disable() }
-        .sessionManagement { session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
-        .authorizeHttpRequests { auth ->
-          auth
-              .requestMatchers("/actuator/health").permitAll()
-              .anyRequest().authenticated()
-        }
-        .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)
-        .build()
-  }
+  fun securityFilterChain(
+    http: HttpSecurity,
+    jwtAuthFilter: JwtAuthFilter,
+  ): SecurityFilterChain =
+    http
+      .csrf { it.disable() }
+      .sessionManagement { session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+      .authorizeHttpRequests { auth ->
+        auth
+          .requestMatchers("/actuator/health")
+          .permitAll()
+          .anyRequest()
+          .authenticated()
+      }.addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)
+      .build()
 }

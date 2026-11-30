@@ -9,14 +9,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class JwtServiceTest {
-
   companion object {
     private const val SECRET = "test-secret-that-is-at-least-32-chars-long!!"
   }
 
-  private fun service(): JwtService {
-    return JwtService(SECRET, 900_000L, 604_800_000L)
-  }
+  private fun service(): JwtService = JwtService(SECRET, 900_000L, 604_800_000L)
 
   @Test
   fun signedTokenParsesBack() {

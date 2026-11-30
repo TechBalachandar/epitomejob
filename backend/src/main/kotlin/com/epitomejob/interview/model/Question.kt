@@ -13,17 +13,13 @@ import java.util.UUID
 class Question(
   @Column(nullable = false)
   var role: String = "",
-
   @Column(nullable = false)
   var category: String = "",
-
   @Column(nullable = false, columnDefinition = "TEXT")
   var text: String = "",
-
   @Column(nullable = false)
-  var sortOrder: Int = 0
+  var sortOrder: Int = 0,
 ) {
-
   @Id
   var id: UUID = UUID.randomUUID()
 
@@ -37,7 +33,8 @@ class Question(
   var keywords: List<String>
     get() {
       if (keywordsText.isBlank()) return emptyList()
-      return keywordsText.split(AppConstants.Job.SKILLS_SEPARATOR)
+      return keywordsText
+        .split(AppConstants.Job.SKILLS_SEPARATOR)
         .map { it.trim() }
         .filter { it.isNotEmpty() }
     }
@@ -50,7 +47,7 @@ class Question(
     category: String,
     text: String,
     keywordList: List<String>?,
-    sortOrder: Int
+    sortOrder: Int,
   ) : this(role, category, text, sortOrder) {
     this.keywords = keywordList ?: emptyList()
   }

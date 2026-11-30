@@ -8,34 +8,29 @@ import jakarta.persistence.Table
 import java.util.UUID
 
 /** One scored answer. Feedback lines are newline-separated TEXT. */
+@Suppress(
+  "LongParameterList", // JPA entity: the constructor maps 1:1 to the answers row.
+)
 @Entity
 @Table(name = "answers", schema = "interview")
 class Answer(
   @Column(nullable = false)
   var sessionId: UUID = UUID.randomUUID(),
-
   @Column(nullable = false)
   var questionId: UUID = UUID.randomUUID(),
-
   @Column(nullable = false, columnDefinition = "TEXT")
   var answerText: String = "",
-
   @Column(nullable = false)
   var structure: Int = 0,
-
   @Column(nullable = false)
   var relevance: Int = 0,
-
   @Column(nullable = false)
   var specificity: Int = 0,
-
   @Column(nullable = false)
   var conciseness: Int = 0,
-
   @Column(nullable = false)
-  var overallScore: Int = 0
+  var overallScore: Int = 0,
 ) {
-
   @Id
   var id: UUID = UUID.randomUUID()
 
@@ -49,7 +44,8 @@ class Answer(
   var feedback: List<String>
     get() {
       if (feedbackText.isBlank()) return emptyList()
-      return feedbackText.split(AppConstants.Interview.FEEDBACK_SEPARATOR)
+      return feedbackText
+        .split(AppConstants.Interview.FEEDBACK_SEPARATOR)
         .filter { it.isNotBlank() }
     }
     set(value) {
@@ -65,7 +61,7 @@ class Answer(
     specificity: Int,
     conciseness: Int,
     overallScore: Int,
-    feedbackLines: List<String>?
+    feedbackLines: List<String>?,
   ) : this(sessionId, questionId, answerText, structure, relevance, specificity, conciseness, overallScore) {
     this.feedback = feedbackLines ?: emptyList()
   }

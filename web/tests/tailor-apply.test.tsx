@@ -289,7 +289,7 @@ describe("TailorApplyModal", () => {
         );
       }
       if (url === "/api/approvals" && method === "POST") {
-        return Promise.resolve(json({ id: "appr-1", action: "APPLY_JOB", status: "PENDING" }));
+        return Promise.resolve(json({ id: "appr-1", action: "MARK_AS_APPLIED", status: "PENDING" }));
       }
       throw new Error(`unexpected fetch ${method} ${url}`);
     });
@@ -703,7 +703,7 @@ describe("TailorApplyModal — adversarial", () => {
         return Promise.resolve(json({ id: "trk-1", jobId: "job-1", status: "SAVED" }));
       }
       if (url === "/api/approvals" && method === "POST") {
-        return Promise.resolve(json({ id: "appr-1", action: "APPLY_JOB", status: "PENDING" }));
+        return Promise.resolve(json({ id: "appr-1", action: "MARK_AS_APPLIED", status: "PENDING" }));
       }
       throw new Error(`unexpected fetch ${method} ${url}`);
     });

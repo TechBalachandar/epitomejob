@@ -11,8 +11,10 @@ import java.util.UUID
  * found (404), never leaked.
  */
 interface ResumeDocumentRepository : JpaRepository<ResumeDocument, UUID> {
-
-  fun findByIdAndUserId(id: UUID, userId: UUID): Optional<ResumeDocument>
+  fun findByIdAndUserId(
+    id: UUID,
+    userId: UUID,
+  ): Optional<ResumeDocument>
 
   fun findByUserIdOrderByUpdatedAtDesc(userId: UUID): List<ResumeDocument>
 }

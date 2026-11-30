@@ -19,26 +19,30 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/tracker")
-class TrackerController(private val service: TrackerService) {
-
+class TrackerController(
+  private val service: TrackerService,
+) {
   @PostMapping
-  fun create(@Valid @RequestBody req: TrackerCreateRequest): ResponseEntity<TrackerDto> {
-    return ResponseEntity.status(HttpStatus.CREATED)
+  fun create(
+    @Valid @RequestBody req: TrackerCreateRequest,
+  ): ResponseEntity<TrackerDto> =
+    ResponseEntity
+      .status(HttpStatus.CREATED)
       .body(service.create(req.jobId, req.resumeId))
-  }
 
   @GetMapping("/me")
-  fun listMine(): List<TrackerDto> {
-    return service.listMine()
-  }
+  fun listMine(): List<TrackerDto> = service.listMine()
 
   @PutMapping("/{id}")
-  fun update(@PathVariable id: UUID, @Valid @RequestBody req: TrackerUpdateRequest): TrackerDto {
-    return service.update(id, req.status, req.notes)
-  }
+  fun update(
+    @PathVariable id: UUID,
+    @Valid @RequestBody req: TrackerUpdateRequest,
+  ): TrackerDto = service.update(id, req.status, req.notes)
 
   @DeleteMapping("/{id}")
-  fun delete(@PathVariable id: UUID): ResponseEntity<Void> {
+  fun delete(
+    @PathVariable id: UUID,
+  ): ResponseEntity<Void> {
     service.delete(id)
     return ResponseEntity.noContent().build()
   }

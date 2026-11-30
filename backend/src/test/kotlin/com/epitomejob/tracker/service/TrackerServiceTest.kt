@@ -7,28 +7,27 @@ import com.epitomejob.tracker.dto.TrackerDto
 import com.epitomejob.tracker.model.TrackerEntry
 import com.epitomejob.tracker.repository.TrackerRepository
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.Mock
+import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.mockito.Mock
-import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
 import java.util.Optional
 import java.util.UUID
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertThrows
 
 @ExtendWith(MockitoExtension::class)
 class TrackerServiceTest {
-
   companion object {
     private val USER_ID = UUID.randomUUID()
     private val JOB_ID = UUID.randomUUID()
@@ -50,19 +49,26 @@ class TrackerServiceTest {
 
   private fun authenticate() {
     SecurityContextHolder.getContext().setAuthentication(
-      UsernamePasswordAuthenticationToken(USER_ID.toString(), null, listOf()))
+      UsernamePasswordAuthenticationToken(USER_ID.toString(), null, listOf()),
+    )
   }
 
-  private fun service(): TrackerService {
-    return TrackerService(entries, jobs, notifications)
-  }
+  private fun service(): TrackerService = TrackerService(entries, jobs, notifications)
 
-  private fun job(): Job {
-    return Job("Senior Software Engineer, Backend (Java)", "Northwind Health Systems",
-      "Reston, VA", "Hybrid", 145000, 175000, true,
-      listOf("Java 21", "Spring Boot", "Kafka"), "Backend APIs.", "Backend",
-      Instant.parse("2026-11-10T09:00:00Z"))
-  }
+  private fun job(): Job =
+    Job(
+      "Senior Software Engineer, Backend (Java)",
+      "Northwind Health Systems",
+      "Reston, VA",
+      "Hybrid",
+      145000,
+      175000,
+      true,
+      listOf("Java 21", "Spring Boot", "Kafka"),
+      "Backend APIs.",
+      "Backend",
+      Instant.parse("2026-11-10T09:00:00Z"),
+    )
 
   @Test
   fun createSavesEntry() {
@@ -86,9 +92,10 @@ class TrackerServiceTest {
     whenever(entries.findByUserIdAndJobId(USER_ID, JOB_ID))
       .thenReturn(Optional.of(TrackerEntry(USER_ID, JOB_ID, null)))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().create(JOB_ID, null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().create(JOB_ID, null)
+      }
     assertEquals(409, ex.statusCode.value())
   }
 
@@ -97,9 +104,10 @@ class TrackerServiceTest {
     authenticate()
     whenever(jobs.findById(JOB_ID)).thenReturn(Optional.empty())
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().create(JOB_ID, null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().create(JOB_ID, null)
+      }
     assertEquals(404, ex.statusCode.value())
   }
 
@@ -109,9 +117,10 @@ class TrackerServiceTest {
     val entry = TrackerEntry(USER_ID, JOB_ID, null)
     whenever(entries.findById(entry.id)).thenReturn(Optional.of(entry))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().update(entry.id, "HIRED", null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().update(entry.id, "HIRED", null)
+      }
     assertEquals(400, ex.statusCode.value())
   }
 
@@ -141,10 +150,13 @@ class TrackerServiceTest {
     val dto = service().update(entry.id, "APPLIED", null)
 
     assertEquals("APPLIED", dto.status)
-    verify(notifications).create(eq(USER_ID), eq("TRACKER_CHANGED"),
+    verify(notifications).create(
+      eq(USER_ID),
+      eq("TRACKER_CHANGED"),
       eq("Application updated"),
       eq("Senior Software Engineer, Backend (Java) moved to Applied."),
-      eq("/tracker"))
+      eq("/tracker"),
+    )
   }
 
   @Test
@@ -181,9 +193,10 @@ class TrackerServiceTest {
     val entry = TrackerEntry(UUID.randomUUID(), JOB_ID, null)
     whenever(entries.findById(entry.id)).thenReturn(Optional.of(entry))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().update(entry.id, "APPLIED", null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().update(entry.id, "APPLIED", null)
+      }
     assertEquals(404, ex.statusCode.value())
   }
 
@@ -193,9 +206,10 @@ class TrackerServiceTest {
     val entry = TrackerEntry(UUID.randomUUID(), JOB_ID, null)
     whenever(entries.findById(entry.id)).thenReturn(Optional.of(entry))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().delete(entry.id)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().delete(entry.id)
+      }
     assertEquals(404, ex.statusCode.value())
   }
 
@@ -213,7 +227,7 @@ class TrackerServiceTest {
     verify(entries).findByUserIdOrderByCreatedAtDesc(USER_ID)
   }
 
-  // ---- markApplied (F6: server-side APPLY_JOB execution) ----
+  // ---- markApplied (F6: server-side MARK_AS_APPLIED execution) ----
 
   @Test
   fun markAppliedByTrackerIdFlipsSavedEntryAndNotifies() {
@@ -226,10 +240,13 @@ class TrackerServiceTest {
     val dto = service().markApplied(null, null, entry.id)
 
     assertEquals("APPLIED", dto.status)
-    verify(notifications).create(eq(USER_ID), eq("TRACKER_CHANGED"),
+    verify(notifications).create(
+      eq(USER_ID),
+      eq("TRACKER_CHANGED"),
       eq("Application updated"),
       eq("Senior Software Engineer, Backend (Java) moved to Applied."),
-      eq("/tracker"))
+      eq("/tracker"),
+    )
   }
 
   @Test
@@ -263,9 +280,10 @@ class TrackerServiceTest {
   fun markAppliedWithNoIdsIs400() {
     authenticate()
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().markApplied(null, null, null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().markApplied(null, null, null)
+      }
     assertEquals(400, ex.statusCode.value())
   }
 
@@ -275,9 +293,10 @@ class TrackerServiceTest {
     val entry = TrackerEntry(UUID.randomUUID(), JOB_ID, null)
     whenever(entries.findById(entry.id)).thenReturn(Optional.of(entry))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().markApplied(null, null, entry.id)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().markApplied(null, null, entry.id)
+      }
     assertEquals(404, ex.statusCode.value())
   }
 }

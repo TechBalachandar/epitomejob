@@ -96,17 +96,26 @@ def _specialist_node(name: str, ctx: SpecialistContext):
         # append this specialist's draft to the section list. The
         # respond node builds the reply from the sections, so a
         # multi-specialist turn keeps every specialist's answer.
+        # The handoff fields (discovered jobs, selected job/resume,
+        # match results) are carried through the same way, so a later
+        # specialist in this turn acts on the same data — not a fresh,
+        # unfiltered search.
         before_citations: list[Citation] = list(state.get("citations") or [])
         before_sections: list[SectionDraft] = list(state.get("section_drafts") or [])
+        before_errors = list(state.get("specialist_errors") or [])
+        failed = False
         try:
             result = await fn(state, ctx)  # type: ignore[no-any-return]
-        except Exception as exc:  # noqa: BLE001 - one specialist never kills the plan
+        except Exception as exc:
             logger.warning("specialist %s raised: %s", name, exc)
+            failed = True
             result = CoachState(
-                reply_draft=f"I could not finish the {name.replace('_', ' ')} step just now — please try that part again.",
+                reply_draft=(
+                    f"I could not finish the {name.replace('_', ' ')} step just now — please try that part again."
+                ),
                 citations=[],
                 actions=list(state.get("actions") or []),
-                specialists_used=list(state.get("specialists_used") or []) + [name],
+                specialists_used=[*list(state.get("specialists_used") or []), name],
                 next="respond",
             )
         merged: list[Citation] = list(before_citations)
@@ -117,15 +126,55 @@ def _specialist_node(name: str, ctx: SpecialistContext):
                 seen.add(key)
                 merged.append(c)
         draft = str(result.get("reply_draft") or "")
-        sections = before_sections + [SectionDraft(specialist=name, draft=draft)] if draft else before_sections
+        # Typed outcome: FAILED when the specialist raised; EMPTY when
+        # it found nothing (it sets outcome_status itself); SUCCESS
+        # otherwise. The respond node uses it to tell a failed step
+        # from a step that simply found nothing.
+        status = "FAILED" if failed else str(result.get("outcome_status") or "SUCCESS")
+        if status not in ("SUCCESS", "EMPTY", "FAILED"):
+            status = "SUCCESS"
+        sections = before_sections
+        if draft:
+            sections = [
+                *before_sections,
+                SectionDraft(specialist=name, draft=draft, status=status),
+            ]
+        errors = before_errors
+        if failed:
+            # Structured record only — the raw exception never reaches
+            # the user; the section draft is the user-facing message.
+            errors = [
+                *before_errors,
+                {
+                    "specialist": name,
+                    "error_code": "SPECIALIST_FAILED",
+                    "message": "specialist raised an exception",
+                },
+            ]
         out: CoachState = CoachState(
             reply_draft=draft,
             citations=merged,
             actions=list(result.get("actions") or state.get("actions") or []),
             specialists_used=list(result.get("specialists_used") or []),
             section_drafts=sections,
+            specialist_errors=errors,
             next="respond",
         )
+        # Handoff: pass through any intermediate results this step
+        # produced, so the next specialist consumes them. A step that
+        # produced none leaves the state's existing value untouched.
+        discovered = result.get("discovered_jobs")
+        if discovered is not None:
+            out["discovered_jobs"] = list(discovered)
+        selected_job = result.get("selected_job_id")
+        if selected_job:
+            out["selected_job_id"] = str(selected_job)
+        selected_resume = result.get("selected_resume_id")
+        if selected_resume is not None:
+            out["selected_resume_id"] = selected_resume
+        match_results = result.get("match_results")
+        if match_results is not None:
+            out["match_results"] = list(match_results)
         return out
 
     return node
@@ -143,13 +192,19 @@ def _respond_node(ctx: SpecialistContext):
         if len(sections) > 1:
             # Multi-specialist turn: combine the sections under short
             # labels so the user can see which part answered which ask.
+            # A failed section is marked as not completed, so the reply
+            # never implies a step succeeded when it did not; an empty
+            # section keeps its own "I did not find ..." wording.
             parts: list[str] = []
             for section in sections:
-                label = SECTION_LABELS.get(section["specialist"], section["specialist"])
-                parts.append(f"{label}:\n{section['draft']}")
+                name = str(section.get("specialist") or "")
+                label = SECTION_LABELS.get(name, name)
+                if section.get("status") == "FAILED":
+                    label = f"{label} (not completed)"
+                parts.append(f"{label}:\n{section.get('draft') or ''}")
             draft = "\n\n".join(parts)
         elif sections:
-            draft = sections[0]["draft"]
+            draft = sections[0].get("draft") or ""
         else:
             draft = state.get("reply_draft") or "I could not produce an answer for that — please try rephrasing."
         reply = draft
@@ -193,13 +248,11 @@ async def run_coach(
 ) -> dict[str, object]:
     """Run one chat turn end to end. Returns the POST /chat response object."""
     ollama_up = await deps.llm.probe()
-    ctx = SpecialistContext(
-        java=deps.java, store=deps.store, llm=deps.llm, token=token, user_id=user_id
-    )
+    ctx = SpecialistContext(java=deps.java, store=deps.store, llm=deps.llm, token=token, user_id=user_id)
     if deps.store is not None:
         try:
             await index_jobs_and_resume(deps.java, deps.store, deps.llm)
-        except Exception as exc:  # noqa: BLE001 - lazy indexing never breaks chat
+        except Exception as exc:
             logger.warning("lazy indexing failed: %s", exc)
     initial: CoachState = CoachState(
         messages=[{"role": "user", "content": message}],
@@ -223,8 +276,7 @@ async def run_coach(
     return {
         "reply": str(final.get("reply_draft") or ""),
         "citations": [
-            {"docId": c["docId"], "chunk": c["chunk"], "score": c["score"], "source": c["source"]}
-            for c in citations
+            {"docId": c["docId"], "chunk": c["chunk"], "score": c["score"], "source": c["source"]} for c in citations
         ],
         "actions": [
             {

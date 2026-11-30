@@ -62,16 +62,28 @@ SIGNATURES: tuple[Signature, ...] = (
         verdict="environment",
         patterns=(r"Testcontainers",),
         requires=(r"API version|version .* not supported|client version",),
-        likely_cause="Testcontainers / Docker Engine API-version incompatibility (known: Testcontainers 1.21.3 vs Engine 29).",
-        what_to_do_first="Check the pinned Testcontainers version against the local Docker Engine version and align them (pin or upgrade), then re-run.",
+        likely_cause=(
+            "Testcontainers / Docker Engine API-version incompatibility (known: Testcontainers 1.21.3 vs Engine 29)."
+        ),
+        what_to_do_first=(
+            "Check the pinned Testcontainers version against the local Docker Engine version "
+            "and align them (pin or upgrade), then re-run."
+        ),
     ),
     Signature(
         name="runtime-version-mismatch",
         verdict="environment",
         patterns=(r"object\.stream is not a function", r"jsdom.*Blob|Blob.*jsdom"),
         requires=(r"jsdom|Node|undici",),
-        likely_cause="Test-environment runtime mismatch — the test uses an API the runtime does not provide (known: jsdom 31's Blob has no .stream(), and Node 22's fetch calls it when handling a Blob-bodied Response — CI #34).",
-        what_to_do_first="Check the pinned Node/jsdom versions in CI against the test's assumptions; fix the test's mock (do not construct a real Response from a jsdom Blob) and re-run.",
+        likely_cause=(
+            "Test-environment runtime mismatch — the test uses an API the runtime does not provide "
+            "(known: jsdom 31's Blob has no .stream(), and Node 22's fetch calls it when handling "
+            "a Blob-bodied Response — CI #34)."
+        ),
+        what_to_do_first=(
+            "Check the pinned Node/jsdom versions in CI against the test's assumptions; "
+            "fix the test's mock (do not construct a real Response from a jsdom Blob) and re-run."
+        ),
     ),
     Signature(
         name="no-disk-space",
@@ -91,17 +103,36 @@ SIGNATURES: tuple[Signature, ...] = (
     Signature(
         name="retry-passed",
         verdict="flaky",
-        patterns=(r"passed on retry", r"retry succeeded", r"flaky", r"intermittent (failure|error)", r"sometimes fails", r"failed.*then passed on (re-)?run"),
+        patterns=(
+            r"passed on retry",
+            r"retry succeeded",
+            r"flaky",
+            r"intermittent (failure|error)",
+            r"sometimes fails",
+            r"failed.*then passed on (re-)?run",
+        ),
         likely_cause="Test is flaky — it fails intermittently and passes on retry without a code change.",
-        what_to_do_first="Re-run the single test in isolation 3–5 times; if it passes inconsistently, quarantine it and file a flakiness issue with the log attached.",
+        what_to_do_first=(
+            "Re-run the single test in isolation 3-5 times; if it passes inconsistently, "
+            "quarantine it and file a flakiness issue with the log attached."
+        ),
     ),
     # -- regression (a real assertion failure with no env/flaky signature) --
     Signature(
         name="assertion-failure",
         verdict="regression",
-        patterns=(r"AssertionError", r"FAILED \S+::", r"Assertion failed", r"expected .* but (got|was)", r"\bassert\b .* =="),
+        patterns=(
+            r"AssertionError",
+            r"FAILED \S+::",
+            r"Assertion failed",
+            r"expected .* but (got|was)",
+            r"\bassert\b .* ==",
+        ),
         likely_cause="A test assertion failed — behaviour changed versus the previous green run.",
-        what_to_do_first="Open the failing test and the code it covers; check the most recent commit touching either, then fix the code or revert the breaking change.",
+        what_to_do_first=(
+            "Open the failing test and the code it covers; check the most recent commit touching either, "
+            "then fix the code or revert the breaking change."
+        ),
     ),
 )
 

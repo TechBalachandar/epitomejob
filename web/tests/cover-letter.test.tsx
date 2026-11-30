@@ -433,12 +433,12 @@ describe("buildCoverLetterPrompt — variants (360°)", () => {
     ).toMatch(/The company is Acme\./);
   });
 
-  it("always states the 3–5 options, under-400-words and placeholder rules", () => {
+  it("always states the 2 options, under-400-words and placeholder rules", () => {
     const prompt = buildCoverLetterPrompt({
       resumeLabel: "Resume",
       jobDescription: "We need a Java engineer with 5 years experience.",
     });
-    expect(prompt).toMatch(/3 to 5 distinct full-letter options/);
+    expect(prompt).toMatch(/2 distinct full-letter options/);
     expect(prompt).toMatch(/under 400 words/);
     expect(prompt).toMatch(/\[N\+ users\]/);
     expect(prompt).toMatch(/\[\$Y\]/);

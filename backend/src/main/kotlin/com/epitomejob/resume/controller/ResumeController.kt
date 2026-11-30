@@ -22,34 +22,31 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/resumes")
-class ResumeController(private val service: ResumeService) {
-
+class ResumeController(
+  private val service: ResumeService,
+) {
   @PostMapping(consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
   fun upload(
     @RequestParam("file") file: MultipartFile,
-    @RequestParam(required = false) label: String?
-  ): ResponseEntity<ResumeResponse> {
-    return ResponseEntity.status(HttpStatus.CREATED)
+    @RequestParam(required = false) label: String?,
+  ): ResponseEntity<ResumeResponse> =
+    ResponseEntity
+      .status(HttpStatus.CREATED)
       .body(ResumeResponse.from(service.upload(file, label)))
-  }
 
   @PutMapping("/{id}")
   fun renameLabel(
     @PathVariable id: UUID,
-    @Valid @RequestBody body: RenameResumeRequest
-  ): ResumeResponse {
-    return ResumeResponse.from(service.renameLabel(id, body.label))
-  }
+    @Valid @RequestBody body: RenameResumeRequest,
+  ): ResumeResponse = ResumeResponse.from(service.renameLabel(id, body.label))
 
   @GetMapping("/me")
-  fun listMine(): List<ResumeResponse> {
-    return service.listMine().map { ResumeResponse.from(it) }
-  }
+  fun listMine(): List<ResumeResponse> = service.listMine().map { ResumeResponse.from(it) }
 
   @GetMapping("/{id}/text")
-  fun getText(@PathVariable id: UUID): ResumeTextResponse {
-    return ResumeTextResponse.from(service.getParsedText(id))
-  }
+  fun getText(
+    @PathVariable id: UUID,
+  ): ResumeTextResponse = ResumeTextResponse.from(service.getParsedText(id))
 
   /**
    * Direct download (System Design p.2). 302 to a 15-minute presigned
@@ -58,9 +55,12 @@ class ResumeController(private val service: ResumeService) {
    * so a user cannot mint a download link for someone else's resume.
    */
   @GetMapping("/{id}/download")
-  fun download(@PathVariable id: UUID): ResponseEntity<Void> {
+  fun download(
+    @PathVariable id: UUID,
+  ): ResponseEntity<Void> {
     val url = service.downloadUrl(id)
-    return ResponseEntity.status(HttpStatus.FOUND)
+    return ResponseEntity
+      .status(HttpStatus.FOUND)
       .header(HttpHeaders.LOCATION, url)
       .build()
   }

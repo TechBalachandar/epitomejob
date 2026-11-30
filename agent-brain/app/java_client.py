@@ -77,20 +77,19 @@ class JavaClient:
     def _get_client(self) -> httpx.AsyncClient:
         if self._client is None:
             # trust_env=False: Java is localhost; never route it via a proxy.
-            self._client = httpx.AsyncClient(
-                base_url=self.base_url, timeout=30.0, trust_env=False
-            )
+            self._client = httpx.AsyncClient(base_url=self.base_url, timeout=30.0, trust_env=False)
         return self._client
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.token}"}
 
-    async def _request(
-        self, method: str, path: str, **kwargs: object
-    ) -> httpx.Response:
+    async def _request(self, method: str, path: str, **kwargs: object) -> httpx.Response:
         try:
             resp = await self._get_client().request(
-                method, path, headers=self._headers(), **kwargs  # type: ignore[arg-type]
+                method,
+                path,
+                headers=self._headers(),
+                **kwargs,  # type: ignore[arg-type]
             )
         except (httpx.ConnectError, httpx.TimeoutException) as exc:
             raise JavaUnavailableError(f"could not reach Java: {exc}") from exc
@@ -203,9 +202,7 @@ class JavaClient:
             json={"action": action, "payload": json.dumps(payload)},
         )
         if resp.status_code not in (200, 201):
-            raise JavaClientError(
-                resp.status_code, f"Java POST /approvals -> {resp.status_code}: {resp.text[:300]}"
-            )
+            raise JavaClientError(resp.status_code, f"Java POST /approvals -> {resp.status_code}: {resp.text[:300]}")
         data = resp.json()
         assert isinstance(data, dict)
         return data

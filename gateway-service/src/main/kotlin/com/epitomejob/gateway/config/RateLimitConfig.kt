@@ -31,32 +31,39 @@ import reactor.core.publisher.Mono
 @Configuration
 @EnableConfigurationProperties(RateLimitConfig.RateLimitProperties::class)
 class RateLimitConfig {
-
   @ConfigurationProperties(prefix = "gateway.rate-limit")
   class RateLimitProperties {
+    companion object {
+      /** Bucket size: max burst in one go (see the class doc). */
+      const val DEFAULT_BURST_CAPACITY = 100
+    }
+
     /** Tokens added per second (2/s ≈ 120/min sustained). */
     var replenishRate: Int = 2
+
     /** Bucket size: max burst in one go. */
-    var burstCapacity: Int = 100
+    var burstCapacity: Int = DEFAULT_BURST_CAPACITY
+
     /** Tokens charged per request. */
     var requestedTokens: Int = 1
   }
 
   @Bean
-  fun userKeyResolver(): KeyResolver = KeyResolver { exchange ->
-    val userId = exchange.request.headers.getFirst(TraceConstants.USER_ID_HEADER)
-    if (userId != null && userId.isNotBlank()) {
-      Mono.just(userId)
-    } else {
-      val remote = exchange.request.remoteAddress
-      val hostAddress = remote?.address?.hostAddress
-      if (hostAddress != null) {
-        Mono.just(hostAddress)
+  fun userKeyResolver(): KeyResolver =
+    KeyResolver { exchange ->
+      val userId = exchange.request.headers.getFirst(TraceConstants.USER_ID_HEADER)
+      if (userId != null && userId.isNotBlank()) {
+        Mono.just(userId)
       } else {
-        Mono.just("unknown")
+        val remote = exchange.request.remoteAddress
+        val hostAddress = remote?.address?.hostAddress
+        if (hostAddress != null) {
+          Mono.just(hostAddress)
+        } else {
+          Mono.just("unknown")
+        }
       }
     }
-  }
 
   @Bean
   fun redisRateLimiter(props: RateLimitProperties): RedisRateLimiter =

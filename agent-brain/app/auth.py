@@ -35,9 +35,7 @@ async def validate_token(
         client = httpx.AsyncClient(base_url=java_base_url.rstrip("/"), timeout=10.0, trust_env=False)
     assert client is not None
     try:
-        resp = await client.get(
-            "/profiles/me", headers={"Authorization": f"Bearer {token}"}
-        )
+        resp = await client.get("/profiles/me", headers={"Authorization": f"Bearer {token}"})
     except (httpx.ConnectError, httpx.TimeoutException) as exc:
         raise JavaUnavailableError(f"could not reach Java at {java_base_url}: {exc}") from exc
     finally:

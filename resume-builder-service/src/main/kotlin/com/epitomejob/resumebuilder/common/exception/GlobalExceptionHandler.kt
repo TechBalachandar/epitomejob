@@ -14,37 +14,41 @@ import org.springframework.web.server.ResponseStatusException
  */
 @RestControllerAdvice
 class GlobalExceptionHandler {
-
   @ExceptionHandler(ResponseStatusException::class)
-  fun handleResponseStatus(ex: ResponseStatusException): ResponseEntity<Map<String, String>> {
-    return ResponseEntity.status(ex.statusCode)
-        .body(mapOf("code" to ex.statusCode.toString(),
-            "message" to (ex.reason ?: "")))
-  }
+  fun handleResponseStatus(ex: ResponseStatusException): ResponseEntity<Map<String, String>> =
+    ResponseEntity
+      .status(ex.statusCode)
+      .body(
+        mapOf(
+          "code" to ex.statusCode.toString(),
+          "message" to (ex.reason ?: ""),
+        ),
+      )
 
   @ExceptionHandler(AgentUnavailableException::class)
-  fun handleUnavailable(ex: AgentUnavailableException): ResponseEntity<Map<String, String>> {
-    return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-        .body(mapOf("code" to "BAD_GATEWAY", "message" to (ex.message ?: "")))
-  }
+  fun handleUnavailable(ex: AgentUnavailableException): ResponseEntity<Map<String, String>> =
+    ResponseEntity
+      .status(HttpStatus.BAD_GATEWAY)
+      .body(mapOf("code" to "BAD_GATEWAY", "message" to (ex.message ?: "")))
 
   @ExceptionHandler(IllegalArgumentException::class)
-  fun handleBadRequest(ex: IllegalArgumentException): ResponseEntity<Map<String, String>> {
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .body(mapOf("code" to "BAD_REQUEST", "message" to (ex.message ?: "")))
-  }
+  fun handleBadRequest(ex: IllegalArgumentException): ResponseEntity<Map<String, String>> =
+    ResponseEntity
+      .status(HttpStatus.BAD_REQUEST)
+      .body(mapOf("code" to "BAD_REQUEST", "message" to (ex.message ?: "")))
 
   @ExceptionHandler(IllegalStateException::class)
-  fun handleUnauthenticated(ex: IllegalStateException): ResponseEntity<Map<String, String>> {
+  fun handleUnauthenticated(): ResponseEntity<Map<String, String>> {
     // SecurityUtil.currentUserId() with no authentication — the filter
     // should have stopped the request first; 401 if it ever slips through.
-    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-        .body(mapOf("code" to "UNAUTHORIZED", "message" to AppConstants.Errors.NOT_AUTHENTICATED))
+    return ResponseEntity
+      .status(HttpStatus.UNAUTHORIZED)
+      .body(mapOf("code" to "UNAUTHORIZED", "message" to AppConstants.Errors.NOT_AUTHENTICATED))
   }
 
   @ExceptionHandler(Exception::class)
-  fun handleUnexpected(ex: Exception): ResponseEntity<Map<String, String>> {
-    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-        .body(mapOf("code" to "INTERNAL_ERROR", "message" to "An unexpected error occurred"))
-  }
+  fun handleUnexpected(): ResponseEntity<Map<String, String>> =
+    ResponseEntity
+      .status(HttpStatus.INTERNAL_SERVER_ERROR)
+      .body(mapOf("code" to "INTERNAL_ERROR", "message" to "An unexpected error occurred"))
 }

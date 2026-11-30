@@ -37,19 +37,17 @@ class BillingService(
   private val enabled: Boolean,
   private val plans: PlanRepository,
   private val sessions: CheckoutSessionRepository,
-  private val entitlements: EntitlementRepository
+  private val entitlements: EntitlementRepository,
 ) {
-
   /** Always 200, even when the flag is off — how the web learns the flag state. */
-  fun status(): BillingStatusResponse {
-    return BillingStatusResponse(enabled, providerName)
-  }
+  fun status(): BillingStatusResponse = BillingStatusResponse(enabled, providerName)
 
   /** Active plans only, in seed order (SPRINT_PASS, LIFETIME, HUMAN_REVIEWED). */
   @Transactional(readOnly = true)
   fun listPlans(): List<PlanDto> {
     requireEnabled()
-    return plans.findByActiveTrue()
+    return plans
+      .findByActiveTrue()
       .sortedBy { plan -> AppConstants.Billing.SEED_ORDER.indexOf(plan.code) }
       .map { PlanDto.from(it) }
   }
@@ -63,28 +61,76 @@ class BillingService(
   @Transactional
   fun checkout(planCode: String): CheckoutResponse {
     requireEnabled()
-    val plan = plans.findById(planCode)
-      .orElseThrow {
-        ResponseStatusException(HttpStatus.NOT_FOUND, AppConstants.Errors.PLAN_NOT_FOUND)
-      }
+    val plan =
+      plans
+        .findById(planCode)
+        .orElseThrow {
+          ResponseStatusException(HttpStatus.NOT_FOUND, AppConstants.Errors.PLAN_NOT_FOUND)
+        }
     val userId = SecurityUtil.currentUserId()
-    if (entitlements.existsByUserIdAndPlanCodeAndStatus(userId, planCode,
-        AppConstants.Billing.ENTITLEMENT_STATUS_ACTIVE)) {
+    if (entitlements.existsByUserIdAndPlanCodeAndStatus(
+        userId,
+        planCode,
+        AppConstants.Billing.ENTITLEMENT_STATUS_ACTIVE,
+      )
+    ) {
       throw AlreadyEntitledException()
     }
     if (AppConstants.Billing.PLAN_HUMAN_REVIEWED == planCode) {
-      entitlements.save(Entitlement(userId, planCode,
-        AppConstants.Billing.ENTITLEMENT_STATUS_PENDING_MANUAL, null))
-      val session = sessions.save(CheckoutSession(userId, planCode,
-        providerName, null, AppConstants.Billing.SESSION_STATUS_CREATED))
-      return CheckoutResponse(session.id, providerName, null,
-        AppConstants.Billing.ENTITLEMENT_STATUS_PENDING_MANUAL)
+      return checkoutHumanReviewed(planCode, userId)
     }
     val result = provider.createCheckoutSession(userId, plan)
-    val session = sessions.save(CheckoutSession(userId, planCode,
-      providerName, result.providerSessionId, AppConstants.Billing.SESSION_STATUS_CREATED))
-    return CheckoutResponse(session.id, providerName, result.checkoutUrl,
-      AppConstants.Billing.SESSION_STATUS_CREATED)
+    val session =
+      sessions.save(
+        CheckoutSession(
+          userId,
+          planCode,
+          providerName,
+          result.providerSessionId,
+          AppConstants.Billing.SESSION_STATUS_CREATED,
+        ),
+      )
+    return CheckoutResponse(
+      session.id,
+      providerName,
+      result.checkoutUrl,
+      AppConstants.Billing.SESSION_STATUS_CREATED,
+    )
+  }
+
+  /**
+   * HUMAN_REVIEWED never touches the provider: it records a
+   * PENDING_MANUAL entitlement and a checkout row with no provider
+   * session (manual fulfilment).
+   */
+  private fun checkoutHumanReviewed(
+    planCode: String,
+    userId: UUID,
+  ): CheckoutResponse {
+    entitlements.save(
+      Entitlement(
+        userId,
+        planCode,
+        AppConstants.Billing.ENTITLEMENT_STATUS_PENDING_MANUAL,
+        null,
+      ),
+    )
+    val session =
+      sessions.save(
+        CheckoutSession(
+          userId,
+          planCode,
+          providerName,
+          null,
+          AppConstants.Billing.SESSION_STATUS_CREATED,
+        ),
+      )
+    return CheckoutResponse(
+      session.id,
+      providerName,
+      null,
+      AppConstants.Billing.ENTITLEMENT_STATUS_PENDING_MANUAL,
+    )
   }
 
   /**
@@ -95,7 +141,10 @@ class BillingService(
    * Other event types are acknowledged without action. Unknown session → 400.
    */
   @Transactional
-  fun handleWebhook(rawBody: String?, signatureHeader: String?): WebhookResponse {
+  fun handleWebhook(
+    rawBody: String?,
+    signatureHeader: String?,
+  ): WebhookResponse {
     requireEnabled()
     val event = provider.handleWebhook(rawBody, signatureHeader)
     if (AppConstants.Billing.WEBHOOK_EVENT_CHECKOUT_COMPLETED != event.type) {
@@ -103,28 +152,52 @@ class BillingService(
     }
     val providerSessionId = event.providerSessionId
     if (providerSessionId == null || providerSessionId.isBlank()) {
-      throw ResponseStatusException(HttpStatus.BAD_REQUEST,
-        AppConstants.Errors.BILLING_UNKNOWN_SESSION)
+      throw ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        AppConstants.Errors.BILLING_UNKNOWN_SESSION,
+      )
     }
-    val session = sessions.findByProviderSessionId(providerSessionId)
-      .orElseThrow {
-        ResponseStatusException(HttpStatus.BAD_REQUEST,
-          AppConstants.Errors.BILLING_UNKNOWN_SESSION)
-      }
+    val session =
+      sessions
+        .findByProviderSessionId(providerSessionId)
+        .orElseThrow {
+          ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            AppConstants.Errors.BILLING_UNKNOWN_SESSION,
+          )
+        }
     session.status = AppConstants.Billing.SESSION_STATUS_PAID
     sessions.save(session)
-    val plan = plans.findById(session.planCode)
-      .orElseThrow {
-        ResponseStatusException(HttpStatus.BAD_REQUEST,
-          AppConstants.Errors.BILLING_UNKNOWN_SESSION)
-      }
-    if (!entitlements.existsByUserIdAndPlanCodeAndStatus(session.userId, plan.code,
-        AppConstants.Billing.ENTITLEMENT_STATUS_ACTIVE)) {
+    val plan =
+      plans
+        .findById(session.planCode)
+        .orElseThrow {
+          ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            AppConstants.Errors.BILLING_UNKNOWN_SESSION,
+          )
+        }
+    if (!entitlements.existsByUserIdAndPlanCodeAndStatus(
+        session.userId,
+        plan.code,
+        AppConstants.Billing.ENTITLEMENT_STATUS_ACTIVE,
+      )
+    ) {
       val durationDays = plan.durationDays
-      val expiresAt = if (durationDays == null) null
-      else Instant.now().plus(Duration.ofDays(durationDays.toLong()))
-      entitlements.save(Entitlement(session.userId, plan.code,
-        AppConstants.Billing.ENTITLEMENT_STATUS_ACTIVE, expiresAt))
+      val expiresAt =
+        if (durationDays == null) {
+          null
+        } else {
+          Instant.now().plus(Duration.ofDays(durationDays.toLong()))
+        }
+      entitlements.save(
+        Entitlement(
+          session.userId,
+          plan.code,
+          AppConstants.Billing.ENTITLEMENT_STATUS_ACTIVE,
+          expiresAt,
+        ),
+      )
     }
     return WebhookResponse(true)
   }
@@ -135,20 +208,24 @@ class BillingService(
     requireEnabled()
     val userId = SecurityUtil.currentUserId()
     return entitlements
-      .findFirstByUserIdAndStatusOrderByStartedAtDesc(userId,
-        AppConstants.Billing.ENTITLEMENT_STATUS_ACTIVE)
-      .or {
-        entitlements.findFirstByUserIdAndStatusOrderByStartedAtDesc(userId,
-          AppConstants.Billing.ENTITLEMENT_STATUS_PENDING_MANUAL)
-      }
-      .map { EntitlementResponse.from(it) }
+      .findFirstByUserIdAndStatusOrderByStartedAtDesc(
+        userId,
+        AppConstants.Billing.ENTITLEMENT_STATUS_ACTIVE,
+      ).or {
+        entitlements.findFirstByUserIdAndStatusOrderByStartedAtDesc(
+          userId,
+          AppConstants.Billing.ENTITLEMENT_STATUS_PENDING_MANUAL,
+        )
+      }.map { EntitlementResponse.from(it) }
       .orElseGet { EntitlementResponse.none() }
   }
 
   private fun requireEnabled() {
     if (!enabled) {
-      throw ResponseStatusException(HttpStatus.NOT_FOUND,
-        AppConstants.Errors.BILLING_NOT_ENABLED)
+      throw ResponseStatusException(
+        HttpStatus.NOT_FOUND,
+        AppConstants.Errors.BILLING_NOT_ENABLED,
+      )
     }
   }
 }

@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from app.java_client import JavaClient, JavaClientError
+from app.java_client import JavaClient, JavaClientError, JobSummary
 from app.llm import OllamaClient
 from app.rag.chunking import chunk_document
 from app.rag.store import RagStore
@@ -30,7 +30,7 @@ def reset_indexed_cache() -> None:
     _INDEXED.clear()
 
 
-def job_text(job: dict[str, object]) -> str:
+def job_text(job: JobSummary) -> str:
     """Plain-text rendering of one job for indexing."""
     skills = job.get("skills") or []
     skill_text = ", ".join(str(s) for s in skills) if isinstance(skills, list) else str(skills)
@@ -89,7 +89,7 @@ async def index_jobs_and_resume(java: JavaClient, store: RagStore, llm: OllamaCl
     totals = {"jobs": 0, "resume": 0}
     try:
         jobs = await java.list_jobs(size=50)
-    except Exception as exc:  # noqa: BLE001 - indexing is best-effort
+    except Exception as exc:
         logger.warning("Lazy job indexing skipped: %s", exc)
         jobs = []
     for job in jobs:
@@ -100,12 +100,12 @@ async def index_jobs_and_resume(java: JavaClient, store: RagStore, llm: OllamaCl
             totals["jobs"] += await index_document(
                 store, llm, "job", job_id, job_text(job), {"title": str(job.get("title", ""))}
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("Indexing job %s failed: %s", job_id, exc)
 
     try:
         resumes = await java.list_resumes()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning("Lazy resume indexing skipped: %s", exc)
         resumes = []
     # F11: READY only — a PROCESSING/FAILED resume has no usable text and
@@ -120,12 +120,10 @@ async def index_jobs_and_resume(java: JavaClient, store: RagStore, llm: OllamaCl
                 text_doc = await java.get_resume_text(resume_id)
                 text = str(text_doc.get("text", "") or "")
                 if text.strip():
-                    totals["resume"] += await index_document(
-                        store, llm, "resume", resume_id, text, {}
-                    )
+                    totals["resume"] += await index_document(store, llm, "resume", resume_id, text, {})
             except JavaClientError as exc:
                 # 400 RESUME_NOT_READY / 404: nothing to index yet.
                 logger.info("Resume %s not indexable: %s", resume_id, exc)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.warning("Indexing resume %s failed: %s", resume_id, exc)
     return totals

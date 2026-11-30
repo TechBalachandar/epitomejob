@@ -26,35 +26,28 @@ import org.springframework.web.bind.annotation.RestController
  */
 @RestController
 @RequestMapping("/billing")
-class BillingController(private val service: BillingService) {
-
+class BillingController(
+  private val service: BillingService,
+) {
   @GetMapping("/status")
-  fun status(): BillingStatusResponse {
-    return service.status()
-  }
+  fun status(): BillingStatusResponse = service.status()
 
   @GetMapping("/plans")
-  fun plans(): List<PlanDto> {
-    return service.listPlans()
-  }
+  fun plans(): List<PlanDto> = service.listPlans()
 
   @PostMapping("/checkout")
   @ResponseStatus(HttpStatus.CREATED)
-  fun checkout(@Valid @RequestBody request: CheckoutRequest): CheckoutResponse {
-    return service.checkout(request.planCode)
-  }
+  fun checkout(
+    @Valid @RequestBody request: CheckoutRequest,
+  ): CheckoutResponse = service.checkout(request.planCode)
 
   @PostMapping("/webhook")
   fun webhook(
     @RequestBody(required = false) rawBody: String?,
     @RequestHeader(value = AppConstants.Billing.STRIPE_SIGNATURE_HEADER, required = false)
-    signature: String?
-  ): WebhookResponse {
-    return service.handleWebhook(rawBody, signature)
-  }
+    signature: String?,
+  ): WebhookResponse = service.handleWebhook(rawBody, signature)
 
   @GetMapping("/entitlement/me")
-  fun entitlementMe(): EntitlementResponse {
-    return service.myEntitlement()
-  }
+  fun entitlementMe(): EntitlementResponse = service.myEntitlement()
 }

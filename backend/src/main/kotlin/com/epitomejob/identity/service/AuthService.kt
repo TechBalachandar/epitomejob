@@ -20,18 +20,21 @@ class AuthService(
   private val users: UserRepository,
   private val refreshTokens: RefreshTokenRepository,
   private val passwords: PasswordEncoder,
-  private val jwt: JwtService
+  private val jwt: JwtService,
 ) {
-
   data class AuthResult(
     val accessToken: String,
     val refreshToken: String,
     val expiresInMs: Long,
-    val user: User
+    val user: User,
   )
 
   @Transactional
-  fun register(email: String, fullName: String, password: String?): User {
+  fun register(
+    email: String,
+    fullName: String,
+    password: String?,
+  ): User {
     if (users.existsByEmail(email)) {
       throw ResponseStatusException(HttpStatus.CONFLICT, AppConstants.Errors.EMAIL_ALREADY_REGISTERED)
     }
@@ -42,16 +45,20 @@ class AuthService(
   }
 
   @Transactional
-  fun login(email: String, password: String): AuthResult {
+  fun login(
+    email: String,
+    password: String,
+  ): AuthResult {
     // Generic message on purpose: never reveal whether the email or the password was wrong.
-    val user = users.findByEmail(email)
-      .filter { u ->
-        val hash = u.passwordHash
-        hash != null && passwords.matches(password, hash)
-      }
-      .orElseThrow {
-        ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_CREDENTIALS)
-      }
+    val user =
+      users
+        .findByEmail(email)
+        .filter { u ->
+          val hash = u.passwordHash
+          hash != null && passwords.matches(password, hash)
+        }.orElseThrow {
+          ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_CREDENTIALS)
+        }
     user.lastLoginAt = Instant.now()
     return issueTokens(user)
   }
@@ -63,9 +70,10 @@ class AuthService(
     // wiped DB, a token this backend never issued) is NOT a replay — just
     // 401. It must not nuke the user's live tokens: that is what turned a
     // single stale refresh into a permanent lockout (page refresh -> login).
-    val stored = refreshTokens.findByTokenHash(hash).orElseThrow {
-      ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_REFRESH_TOKEN)
-    }
+    val stored =
+      refreshTokens.findByTokenHash(hash).orElseThrow {
+        ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_REFRESH_TOKEN)
+      }
     if (stored.revoked) {
       // The token was already rotated and is being presented again: a
       // genuine replay, possible theft — revoke every live token for this
@@ -80,10 +88,12 @@ class AuthService(
       throw ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_REFRESH_TOKEN)
     }
     stored.revoked = true // rotation: old token dies, new pair is issued
-    val user = users.findById(stored.userId)
-      .orElseThrow {
-        ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_REFRESH_TOKEN)
-      }
+    val user =
+      users
+        .findById(stored.userId)
+        .orElseThrow {
+          ResponseStatusException(HttpStatus.UNAUTHORIZED, AppConstants.Errors.INVALID_REFRESH_TOKEN)
+        }
     return issueTokens(user)
   }
 
@@ -98,8 +108,8 @@ class AuthService(
       RefreshToken(
         user.id,
         HashUtil.sha256(refresh),
-        Instant.now().plusMillis(jwt.refreshExpirationMs())
-      )
+        Instant.now().plusMillis(jwt.refreshExpirationMs()),
+      ),
     )
     return AuthResult(jwt.generateAccess(user), refresh, jwt.expirationMs(), user)
   }

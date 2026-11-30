@@ -4,6 +4,7 @@ import com.epitomejob.resumebuilder.common.constants.AppConstants
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.slf4j.LoggerFactory
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
@@ -18,7 +19,10 @@ import java.util.UUID
  * /actuator/health is public (healthchecks) and skips the filter.
  */
 @Component
-class JwtAuthFilter(private val tokens: JwtTokenService) : OncePerRequestFilter() {
+class JwtAuthFilter(
+  private val tokens: JwtTokenService,
+) : OncePerRequestFilter() {
+  private val log = LoggerFactory.getLogger(JwtAuthFilter::class.java)
 
   override fun shouldNotFilter(request: HttpServletRequest): Boolean {
     // NOTE: getServletPath() is "" for Spring Boot's DispatcherServlet
@@ -34,7 +38,7 @@ class JwtAuthFilter(private val tokens: JwtTokenService) : OncePerRequestFilter(
   override fun doFilterInternal(
     request: HttpServletRequest,
     response: HttpServletResponse,
-    chain: FilterChain
+    chain: FilterChain,
   ) {
     val authorization = request.getHeader(AppConstants.Http.AUTHORIZATION_HEADER)
     if (authorization == null || !authorization.startsWith(AppConstants.Http.BEARER_PREFIX)) {
@@ -46,11 +50,13 @@ class JwtAuthFilter(private val tokens: JwtTokenService) : OncePerRequestFilter(
     try {
       userId = tokens.userIdFromToken(token)
     } catch (ex: IllegalArgumentException) {
+      // Invalid/expired/refresh token: 401, same as a missing header.
+      log.debug("Rejecting request with an invalid token: {}", ex.message)
       unauthorized(response)
       return
     }
-    val auth = UsernamePasswordAuthenticationToken(
-        userId.toString(), null, emptyList())
+    val auth =
+      UsernamePasswordAuthenticationToken(userId.toString(), null, emptyList())
     SecurityContextHolder.getContext().authentication = auth
     chain.doFilter(request, response)
   }
@@ -59,6 +65,7 @@ class JwtAuthFilter(private val tokens: JwtTokenService) : OncePerRequestFilter(
     response.status = HttpServletResponse.SC_UNAUTHORIZED
     response.contentType = "application/json"
     response.writer.write(
-        "{\"code\":\"UNAUTHORIZED\",\"message\":\"" + AppConstants.Errors.INVALID_OR_EXPIRED_TOKEN + "\"}")
+      "{\"code\":\"UNAUTHORIZED\",\"message\":\"" + AppConstants.Errors.INVALID_OR_EXPIRED_TOKEN + "\"}",
+    )
   }
 }

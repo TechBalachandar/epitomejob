@@ -89,7 +89,7 @@ function stubApprovals(): StubApproval[] {
     {
       id: "appr-3",
       userId: "user-1",
-      action: "APPLY_JOB",
+      action: "MARK_AS_APPLIED",
       payload: JSON.stringify({ jobId: "job-2", resumeId: "resume-1", trackerId: "trk-1" }),
       status: "PENDING",
       expiresAt: in20h,
@@ -579,7 +579,7 @@ test.describe("W1 smoke", () => {
     await expect(page.getByText(/Add a concrete number or outcome/).first()).toBeVisible();
   });
 
-  test("W2 apply flow: approving APPLY_JOB flips the tracker to APPLIED", async ({ page }) => {
+  test("W2 apply flow: approving MARK_AS_APPLIED flips the tracker to APPLIED", async ({ page }) => {
     await login(page);
     await gotoViaNav(page, "Approvals");
     const card = page.locator("div.rounded-xl", { has: page.getByText("Apply Job") }).first();

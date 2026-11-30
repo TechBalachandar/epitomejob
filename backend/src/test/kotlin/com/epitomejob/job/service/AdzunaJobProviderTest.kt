@@ -13,8 +13,7 @@ import java.util.HashMap
 import java.util.concurrent.atomic.AtomicReference
 
 class AdzunaJobProviderTest {
-
-  private val JSON = """
+  private val json = """
       {
         "count": 2,
         "results": [
@@ -48,10 +47,8 @@ class AdzunaJobProviderTest {
 
   private fun provider(
     env: Map<String, String>,
-    fetcher: (String) -> String?
-  ): AdzunaJobProvider {
-    return AdzunaJobProvider(env::get, fetcher, ObjectMapper())
-  }
+    fetcher: (String) -> String?,
+  ): AdzunaJobProvider = AdzunaJobProvider(env::get, fetcher, ObjectMapper())
 
   private fun envWithKeys(): Map<String, String> {
     val env = HashMap<String, String>()
@@ -62,11 +59,12 @@ class AdzunaJobProviderTest {
 
   @Test
   fun missingEnvVarsNamesBoth() {
-    val provider = provider(emptyMap(), { _: String -> JSON })
+    val provider = provider(emptyMap(), { _: String -> json })
 
-    val e = assertThrows(IllegalStateException::class.java) {
-      provider.search(null, null, null, null, null, PageRequest.of(0, 20))
-    }
+    val e =
+      assertThrows(IllegalStateException::class.java) {
+        provider.search(JobSearchCriteria(pageable = PageRequest.of(0, 20)))
+      }
 
     assertTrue(e.message?.contains("ADZUNA_APP_ID") ?: false, e.message)
     assertTrue(e.message?.contains("ADZUNA_APP_KEY") ?: false, e.message)
@@ -75,11 +73,12 @@ class AdzunaJobProviderTest {
   @Test
   fun missingOnlyKeyNamesOnlyKey() {
     val env = mapOf(AdzunaJobProvider.ENV_APP_ID to "test-id")
-    val provider = provider(env, { _: String -> JSON })
+    val provider = provider(env, { _: String -> json })
 
-    val e = assertThrows(IllegalStateException::class.java) {
-      provider.search(null, null, null, null, null, PageRequest.of(0, 20))
-    }
+    val e =
+      assertThrows(IllegalStateException::class.java) {
+        provider.search(JobSearchCriteria(pageable = PageRequest.of(0, 20)))
+      }
 
     assertTrue(e.message?.contains("ADZUNA_APP_KEY") ?: false, e.message)
   }
@@ -87,13 +86,14 @@ class AdzunaJobProviderTest {
   @Test
   fun mapsAdzunaResultsToJobs() {
     val seenUrl = AtomicReference<String>()
-    val provider = provider(envWithKeys(), { url ->
-      seenUrl.set(url)
-      JSON
-    })
+    val provider =
+      provider(envWithKeys(), { url ->
+        seenUrl.set(url)
+        json
+      })
 
     val page: Page<Job> =
-      provider.search("backend", "Reston", null, null, null, PageRequest.of(0, 20))
+      provider.search(JobSearchCriteria(query = "backend", location = "Reston", pageable = PageRequest.of(0, 20)))
 
     assertEquals(2L, page.totalElements)
     assertEquals(2, page.content.size)
@@ -120,12 +120,13 @@ class AdzunaJobProviderTest {
   @Test
   fun secondPageRequestsAdzunaPageTwo() {
     val seenUrl = AtomicReference<String>()
-    val provider = provider(envWithKeys(), { url ->
-      seenUrl.set(url)
-      JSON
-    })
+    val provider =
+      provider(envWithKeys(), { url ->
+        seenUrl.set(url)
+        json
+      })
 
-    provider.search(null, null, null, null, null, PageRequest.of(1, 20))
+    provider.search(JobSearchCriteria(pageable = PageRequest.of(1, 20)))
 
     assertTrue(seenUrl.get()?.contains("/search/2?") ?: false, seenUrl.get())
   }
@@ -133,13 +134,14 @@ class AdzunaJobProviderTest {
   @Test
   fun nonAdzunaSourceReturnsEmptyWithoutCallingApi() {
     val seenUrl = AtomicReference<String>()
-    val provider = provider(envWithKeys(), { url ->
-      seenUrl.set(url)
-      JSON
-    })
+    val provider =
+      provider(envWithKeys(), { url ->
+        seenUrl.set(url)
+        json
+      })
 
     val page: Page<Job> =
-      provider.search(null, null, null, null, "LINKEDIN", PageRequest.of(0, 20))
+      provider.search(JobSearchCriteria(source = "LINKEDIN", pageable = PageRequest.of(0, 20)))
 
     assertEquals(0L, page.totalElements)
     assertNull(seenUrl.get(), "no API call for a non-Adzuna source")
@@ -148,13 +150,14 @@ class AdzunaJobProviderTest {
   @Test
   fun sponsorsH1bFilterReturnsEmptyWithoutCallingApi() {
     val seenUrl = AtomicReference<String>()
-    val provider = provider(envWithKeys(), { url ->
-      seenUrl.set(url)
-      JSON
-    })
+    val provider =
+      provider(envWithKeys(), { url ->
+        seenUrl.set(url)
+        json
+      })
 
     val page: Page<Job> =
-      provider.search(null, null, null, true, null, PageRequest.of(0, 20))
+      provider.search(JobSearchCriteria(sponsorsH1b = true, pageable = PageRequest.of(0, 20)))
 
     assertEquals(0L, page.totalElements)
     assertNull(seenUrl.get(), "no API call when sponsorship is required")
@@ -162,10 +165,10 @@ class AdzunaJobProviderTest {
 
   @Test
   fun workTypeFilterKeepsOnlyMatchingJobs() {
-    val provider = provider(envWithKeys(), { _: String -> JSON })
+    val provider = provider(envWithKeys(), { _: String -> json })
 
     val page: Page<Job> =
-      provider.search(null, null, "Part-time", null, null, PageRequest.of(0, 20))
+      provider.search(JobSearchCriteria(workType = "Part-time", pageable = PageRequest.of(0, 20)))
 
     assertEquals(1, page.content.size)
     assertEquals("Support Engineer", page.content[0].title)

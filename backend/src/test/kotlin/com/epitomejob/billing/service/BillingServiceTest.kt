@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.Mock
+import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
@@ -25,8 +27,6 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
-import org.mockito.Mock
-import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.http.HttpStatus
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
@@ -37,7 +37,6 @@ import java.util.UUID
 
 @ExtendWith(MockitoExtension::class)
 class BillingServiceTest {
-
   companion object {
     private val USER_ID = UUID.randomUUID()
   }
@@ -61,34 +60,58 @@ class BillingServiceTest {
 
   private fun authenticate() {
     SecurityContextHolder.getContext().setAuthentication(
-      UsernamePasswordAuthenticationToken(USER_ID.toString(), null, listOf()))
+      UsernamePasswordAuthenticationToken(USER_ID.toString(), null, listOf()),
+    )
   }
 
-  private fun service(enabled: Boolean, providerName: String): BillingService {
-    return BillingService(provider, providerName, enabled, plans, sessions, entitlements)
-  }
+  private fun service(
+    enabled: Boolean,
+    providerName: String,
+  ): BillingService = BillingService(provider, providerName, enabled, plans, sessions, entitlements)
 
-  private fun sprintPass(): Plan {
-    return Plan(AppConstants.Billing.PLAN_SPRINT_PASS, "Sprint Pass", 7900,
-      "USD", 30, "30 days of full access — one-time payment.", true)
-  }
+  private fun sprintPass(): Plan =
+    Plan(
+      AppConstants.Billing.PLAN_SPRINT_PASS,
+      "Sprint Pass",
+      7900,
+      "USD",
+      30,
+      "30 days of full access — one-time payment.",
+      true,
+    )
 
-  private fun lifetime(): Plan {
-    return Plan(AppConstants.Billing.PLAN_LIFETIME, "Lifetime", 14900,
-      "USD", null, "Lifetime access — one-time payment.", true)
-  }
+  private fun lifetime(): Plan =
+    Plan(
+      AppConstants.Billing.PLAN_LIFETIME,
+      "Lifetime",
+      14900,
+      "USD",
+      null,
+      "Lifetime access — one-time payment.",
+      true,
+    )
 
-  private fun humanReviewed(): Plan {
-    return Plan(AppConstants.Billing.PLAN_HUMAN_REVIEWED, "Human-Reviewed Package", 29900,
-      "USD", null, "Human-reviewed resume + plan. Fulfilled manually by our team — we contact you after checkout.", true)
-  }
+  private fun humanReviewed(): Plan =
+    Plan(
+      AppConstants.Billing.PLAN_HUMAN_REVIEWED,
+      "Human-Reviewed Package",
+      29900,
+      "USD",
+      null,
+      "Human-reviewed resume + plan. Fulfilled manually by our team — we contact you after checkout.",
+      true,
+    )
 
   @Test
   fun statusAlwaysReturnsFlagAndProvider() {
-    assertEquals(BillingStatusResponse(true, "fake"),
-      service(true, "fake").status())
-    assertEquals(BillingStatusResponse(false, "stripe"),
-      service(false, "stripe").status())
+    assertEquals(
+      BillingStatusResponse(true, "fake"),
+      service(true, "fake").status(),
+    )
+    assertEquals(
+      BillingStatusResponse(false, "stripe"),
+      service(false, "stripe").status(),
+    )
   }
 
   @Test
@@ -97,8 +120,10 @@ class BillingServiceTest {
 
     val result = service(true, "fake").listPlans()
 
-    assertEquals(listOf("SPRINT_PASS", "LIFETIME", "HUMAN_REVIEWED"),
-      result.map { it.code })
+    assertEquals(
+      listOf("SPRINT_PASS", "LIFETIME", "HUMAN_REVIEWED"),
+      result.map { it.code },
+    )
     assertEquals(7900, result[0].priceCents)
     assertEquals(14900, result[1].priceCents)
     assertEquals(29900, result[2].priceCents)
@@ -107,9 +132,10 @@ class BillingServiceTest {
 
   @Test
   fun listPlansWhenFlagOffIs404() {
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service(false, "fake").listPlans()
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service(false, "fake").listPlans()
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
   }
 
@@ -118,9 +144,10 @@ class BillingServiceTest {
     authenticate()
     whenever(plans.findById("NOPE")).thenReturn(Optional.empty())
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service(true, "fake").checkout("NOPE")
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service(true, "fake").checkout("NOPE")
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
     verifyNoInteractions(provider)
   }
@@ -187,9 +214,10 @@ class BillingServiceTest {
   @Test
   fun checkoutWhenFlagOffIs404() {
     authenticate()
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service(false, "fake").checkout("SPRINT_PASS")
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service(false, "fake").checkout("SPRINT_PASS")
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
     verifyNoInteractions(provider)
   }
@@ -198,8 +226,14 @@ class BillingServiceTest {
   fun webhookCompletedMarksPaidAndActivatesWithExpiry() {
     whenever(provider.handleWebhook("{}", null))
       .thenReturn(WebhookEvent("CHECKOUT_COMPLETED", "fake_abc"))
-    val session = CheckoutSession(USER_ID, "SPRINT_PASS", "fake",
-      "fake_abc", "CREATED")
+    val session =
+      CheckoutSession(
+        USER_ID,
+        "SPRINT_PASS",
+        "fake",
+        "fake_abc",
+        "CREATED",
+      )
     whenever(sessions.findByProviderSessionId("fake_abc")).thenReturn(Optional.of(session))
     whenever(plans.findById("SPRINT_PASS")).thenReturn(Optional.of(sprintPass()))
     whenever(entitlements.existsByUserIdAndPlanCodeAndStatus(USER_ID, "SPRINT_PASS", "ACTIVE"))
@@ -215,16 +249,24 @@ class BillingServiceTest {
     verify(entitlements).save(entitlement.capture())
     assertEquals("ACTIVE", entitlement.firstValue.status)
     assertNotNull(entitlement.firstValue.expiresAt)
-    assertTrue(entitlement.firstValue.expiresAt!!
-      .isAfter(Instant.now().plusSeconds(29L * 24 * 3600)))
+    assertTrue(
+      entitlement.firstValue.expiresAt!!
+        .isAfter(Instant.now().plusSeconds(29L * 24 * 3600)),
+    )
   }
 
   @Test
   fun webhookLifetimeHasNoExpiry() {
     whenever(provider.handleWebhook("{}", null))
       .thenReturn(WebhookEvent("CHECKOUT_COMPLETED", "fake_life"))
-    val session = CheckoutSession(USER_ID, "LIFETIME", "fake",
-      "fake_life", "CREATED")
+    val session =
+      CheckoutSession(
+        USER_ID,
+        "LIFETIME",
+        "fake",
+        "fake_life",
+        "CREATED",
+      )
     whenever(sessions.findByProviderSessionId("fake_life")).thenReturn(Optional.of(session))
     whenever(plans.findById("LIFETIME")).thenReturn(Optional.of(lifetime()))
     whenever(entitlements.existsByUserIdAndPlanCodeAndStatus(USER_ID, "LIFETIME", "ACTIVE"))
@@ -246,9 +288,10 @@ class BillingServiceTest {
       .thenReturn(WebhookEvent("CHECKOUT_COMPLETED", "fake_nope"))
     whenever(sessions.findByProviderSessionId("fake_nope")).thenReturn(Optional.empty())
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service(true, "fake").handleWebhook("{}", null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service(true, "fake").handleWebhook("{}", null)
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
   }
 
@@ -256,8 +299,14 @@ class BillingServiceTest {
   fun webhookReplayIsIdempotent() {
     whenever(provider.handleWebhook("{}", null))
       .thenReturn(WebhookEvent("CHECKOUT_COMPLETED", "fake_abc"))
-    val session = CheckoutSession(USER_ID, "SPRINT_PASS", "fake",
-      "fake_abc", "PAID")
+    val session =
+      CheckoutSession(
+        USER_ID,
+        "SPRINT_PASS",
+        "fake",
+        "fake_abc",
+        "PAID",
+      )
     whenever(sessions.findByProviderSessionId("fake_abc")).thenReturn(Optional.of(session))
     whenever(plans.findById("SPRINT_PASS")).thenReturn(Optional.of(sprintPass()))
     whenever(entitlements.existsByUserIdAndPlanCodeAndStatus(USER_ID, "SPRINT_PASS", "ACTIVE"))
@@ -283,9 +332,10 @@ class BillingServiceTest {
 
   @Test
   fun webhookWhenFlagOffIs404() {
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service(false, "fake").handleWebhook("{}", null)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service(false, "fake").handleWebhook("{}", null)
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
     verifyNoInteractions(provider)
   }
@@ -293,8 +343,13 @@ class BillingServiceTest {
   @Test
   fun myEntitlementReturnsActive() {
     authenticate()
-    val active = Entitlement(USER_ID, "SPRINT_PASS", "ACTIVE",
-      Instant.now().plusSeconds(30L * 24 * 3600))
+    val active =
+      Entitlement(
+        USER_ID,
+        "SPRINT_PASS",
+        "ACTIVE",
+        Instant.now().plusSeconds(30L * 24 * 3600),
+      )
     whenever(entitlements.findFirstByUserIdAndStatusOrderByStartedAtDesc(USER_ID, "ACTIVE"))
       .thenReturn(Optional.of(active))
 
@@ -339,9 +394,10 @@ class BillingServiceTest {
   @Test
   fun myEntitlementWhenFlagOffIs404() {
     authenticate()
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service(false, "fake").myEntitlement()
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service(false, "fake").myEntitlement()
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
   }
 }

@@ -1,9 +1,9 @@
 package com.epitomejob.integration
 
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.client.TestRestTemplate
@@ -29,25 +29,26 @@ import java.util.UUID
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class W2JourneyIT {
-
   companion object {
     @Container
     @JvmStatic
-    val postgres: PostgreSQLContainer<*> = PostgreSQLContainer("pgvector/pgvector:pg16")
-      .withDatabaseName("epitomejob")
-      .withUsername("epitomejob")
-      .withPassword("epitomejob-dev")
+    val postgres: PostgreSQLContainer<*> =
+      PostgreSQLContainer("pgvector/pgvector:pg16")
+        .withDatabaseName("epitomejob")
+        .withUsername("epitomejob")
+        .withPassword("epitomejob-dev")
 
     @Container
     @JvmStatic
-    val rustfs: GenericContainer<*> = GenericContainer("rustfs/rustfs:1.0.1")
-      .withExposedPorts(9000, 9001)
-      .withEnv("RUSTFS_ACCESS_KEY", "minioadmin")
-      .withEnv("RUSTFS_SECRET_KEY", "minioadmin-dev")
-      .withEnv("RUSTFS_ADDRESS", ":9000")
-      .withEnv("RUSTFS_CONSOLE_ADDRESS", ":9001")
-      .withEnv("RUSTFS_CONSOLE_ENABLE", "true")
-      .waitingFor(Wait.forListeningPort())
+    val rustfs: GenericContainer<*> =
+      GenericContainer("rustfs/rustfs:1.0.1")
+        .withExposedPorts(9000, 9001)
+        .withEnv("RUSTFS_ACCESS_KEY", "minioadmin")
+        .withEnv("RUSTFS_SECRET_KEY", "minioadmin-dev")
+        .withEnv("RUSTFS_ADDRESS", ":9000")
+        .withEnv("RUSTFS_CONSOLE_ADDRESS", ":9001")
+        .withEnv("RUSTFS_CONSOLE_ENABLE", "true")
+        .waitingFor(Wait.forListeningPort())
 
     @DynamicPropertySource
     @JvmStatic
@@ -80,49 +81,65 @@ class W2JourneyIT {
   }
 
   /** A 50+ word answer with STAR words, a digit, and a job skill token. */
-  private fun answerText(): String {
-    return "In my last role the situation was a slow checkout API and the task was to " +
+  private fun answerText(): String =
+    "In my last role the situation was a slow checkout API and the task was to " +
       "fix it without downtime. My action was to profile the service, add caching " +
       "with Kafka events, and tune the database queries. The result was latency down " +
       "by 40 percent for 10000 users and the outcome was a faster checkout for everyone."
-  }
 
   @Test
   @Suppress("UNCHECKED_CAST")
   fun w2Journey() {
-    val email = "w2-" + UUID.randomUUID() + "@example.com"
+    val token = registerUser()
+    setProfile(token)
+    val jobId = assertJobs(token)
+    assertMatches(token, jobId)
+    assertTracker(token, jobId)
+    assertInterview(token, jobId)
+  }
 
-    val register = rest.postForEntity(
-      "/auth/register",
-      HttpEntity(
-        mapOf("email" to email, "fullName" to "W2 User", "password" to "Passw0rd!"),
-        jsonHeaders()
-      ),
-      Map::class.java
-    )
+  private fun registerUser(): String {
+    val email = "w2-" + UUID.randomUUID() + "@example.com"
+    val register =
+      rest.postForEntity(
+        "/auth/register",
+        HttpEntity(
+          mapOf("email" to email, "fullName" to "W2 User", "password" to "Passw0rd!"),
+          jsonHeaders(),
+        ),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.CREATED, register.statusCode)
     val token = register.body?.get("accessToken") as String
     assertNotNull(token)
+    return token
+  }
 
-    // Profile so matching has location / work type / salary to score on.
-    val profile = rest.exchange(
-      "/profiles/me", HttpMethod.PUT,
-      HttpEntity(
-        mapOf(
-          "headline" to "Java Developer with Spring Boot and Kafka",
-          "summary" to "Backend engineer in Reston",
-          "location" to "Reston, VA",
-          "workType" to "Hybrid",
-          "salaryMin" to 140000,
-          "salaryMax" to 180000
+  /** Profile so matching has location / work type / salary to score on. */
+  private fun setProfile(token: String) {
+    val profile =
+      rest.exchange(
+        "/profiles/me",
+        HttpMethod.PUT,
+        HttpEntity(
+          mapOf(
+            "headline" to "Java Developer with Spring Boot and Kafka",
+            "summary" to "Backend engineer in Reston",
+            "location" to "Reston, VA",
+            "workType" to "Hybrid",
+            "salaryMin" to 140000,
+            "salaryMax" to 180000,
+          ),
+          bearer(token),
         ),
-        bearer(token)
-      ),
-      Map::class.java
-    )
+        Map::class.java,
+      )
     assertEquals(HttpStatus.OK, profile.statusCode)
+  }
 
-    // 1. Jobs: 18 seeded.
+  /** 1. Jobs: 18 seeded; filtered search narrows the list. Returns the first job id. */
+  @Suppress("UNCHECKED_CAST")
+  private fun assertJobs(token: String): String {
     val jobs = rest.exchange("/jobs", HttpMethod.GET, HttpEntity<Void>(bearer(token)), Map::class.java)
     assertEquals(HttpStatus.OK, jobs.statusCode)
     assertEquals(18, jobs.body?.get("totalElements"))
@@ -131,109 +148,184 @@ class W2JourneyIT {
     val jobId = content[0]["id"] as String
     assertNotNull(jobId)
 
-    // Filtered search narrows the list.
-    val filtered = rest.exchange(
-      "/jobs?query=Backend", HttpMethod.GET, HttpEntity<Void>(bearer(token)), Map::class.java
-    )
+    val filtered =
+      rest.exchange(
+        "/jobs?query=Backend",
+        HttpMethod.GET,
+        HttpEntity<Void>(bearer(token)),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.OK, filtered.statusCode)
     assertTrue((filtered.body?.get("totalElements") as Int) >= 4)
+    return jobId
+  }
 
-    // 2. Matches: top 20, score desc, first match has reasons.
-    val matches = rest.exchange(
-      "/matches/me", HttpMethod.GET, HttpEntity<Void>(bearer(token)), List::class.java
-    )
+  /** 2. Matches: top 20, score desc, first match has reasons. */
+  @Suppress("UNCHECKED_CAST")
+  private fun assertMatches(
+    token: String,
+    jobId: String,
+  ) {
+    val matches =
+      rest.exchange(
+        "/matches/me",
+        HttpMethod.GET,
+        HttpEntity<Void>(bearer(token)),
+        List::class.java,
+      )
     assertEquals(HttpStatus.OK, matches.statusCode)
     assertEquals(18, matches.body?.size)
     val first = matches.body?.get(0) as Map<String, Any?>
     assertTrue((first["score"] as Int) > 0)
     assertEquals("PROFILE", first["source"])
 
-    val oneMatch = rest.exchange(
-      "/matches/$jobId", HttpMethod.GET, HttpEntity<Void>(bearer(token)), Map::class.java
-    )
+    val oneMatch =
+      rest.exchange(
+        "/matches/$jobId",
+        HttpMethod.GET,
+        HttpEntity<Void>(bearer(token)),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.OK, oneMatch.statusCode)
     assertEquals(jobId, (oneMatch.body?.get("job") as Map<String, Any?>)["id"])
+  }
 
-    // 3. Tracker: save, then duplicate is 409.
-    val saved = rest.postForEntity(
-      "/tracker",
-      HttpEntity(mapOf("jobId" to jobId), bearer(token)), Map::class.java
-    )
+  /** 3. Tracker: save, then duplicate is 409; status update to APPLIED. */
+  private fun assertTracker(
+    token: String,
+    jobId: String,
+  ) {
+    val saved =
+      rest.postForEntity(
+        "/tracker",
+        HttpEntity(mapOf("jobId" to jobId), bearer(token)),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.CREATED, saved.statusCode)
     assertEquals("SAVED", saved.body?.get("status"))
     val trackerId = saved.body?.get("id") as String
     assertNotNull(trackerId)
 
-    val duplicate = rest.postForEntity(
-      "/tracker",
-      HttpEntity(mapOf("jobId" to jobId), bearer(token)), Map::class.java
-    )
+    val duplicate =
+      rest.postForEntity(
+        "/tracker",
+        HttpEntity(mapOf("jobId" to jobId), bearer(token)),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.CONFLICT, duplicate.statusCode)
 
-    val updated = rest.exchange(
-      "/tracker/$trackerId", HttpMethod.PUT,
-      HttpEntity(mapOf("status" to "APPLIED"), bearer(token)), Map::class.java
-    )
+    val updated =
+      rest.exchange(
+        "/tracker/$trackerId",
+        HttpMethod.PUT,
+        HttpEntity(mapOf("status" to "APPLIED"), bearer(token)),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.OK, updated.statusCode)
     assertEquals("APPLIED", updated.body?.get("status"))
+  }
 
-    // 4. Interview: 5 questions for the job's role, then a session.
-    val questions = rest.exchange(
-      "/interviews/questions?jobId=$jobId", HttpMethod.GET,
-      HttpEntity<Void>(bearer(token)), List::class.java
-    )
+  /**
+   * 4. Interview: 5 questions for the job's role, then a session.
+   * 5. Answer every question; the session completes and averages scores.
+   * Re-answering a question replaces it (still 5 answers, still COMPLETED).
+   */
+  @Suppress("UNCHECKED_CAST")
+  private fun assertInterview(
+    token: String,
+    jobId: String,
+  ) {
+    val questions =
+      rest.exchange(
+        "/interviews/questions?jobId=$jobId",
+        HttpMethod.GET,
+        HttpEntity<Void>(bearer(token)),
+        List::class.java,
+      )
     assertEquals(HttpStatus.OK, questions.statusCode)
     assertEquals(5, questions.body?.size)
     val questionList = questions.body as List<Map<String, Any?>>
 
-    val session = rest.postForEntity(
-      "/interviews/sessions",
-      HttpEntity(mapOf("jobId" to jobId), bearer(token)), Map::class.java
-    )
+    val session =
+      rest.postForEntity(
+        "/interviews/sessions",
+        HttpEntity(mapOf("jobId" to jobId), bearer(token)),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.CREATED, session.statusCode)
     assertEquals("IN_PROGRESS", session.body?.get("status"))
     val sessionId = session.body?.get("id") as String
     assertNotNull(sessionId)
 
-    // 5. Answer every question; the session completes and averages scores.
+    answerAllQuestions(token, sessionId, questionList)
+    assertSessionCompleted(token, sessionId)
+    assertReAnswerReplaces(token, sessionId, questionList)
+  }
+
+  /** 5a. Answer every question. */
+  private fun answerAllQuestions(
+    token: String,
+    sessionId: String,
+    questionList: List<Map<String, Any?>>,
+  ) {
     for (question in questionList) {
-      val answer = rest.postForEntity(
-        "/interviews/sessions/$sessionId/answers",
-        HttpEntity(
-          mapOf("questionId" to question["id"], "answerText" to answerText()),
-          bearer(token)
-        ),
-        Map::class.java
-      )
+      val answer =
+        rest.postForEntity(
+          "/interviews/sessions/$sessionId/answers",
+          HttpEntity(
+            mapOf("questionId" to question["id"], "answerText" to answerText()),
+            bearer(token),
+          ),
+          Map::class.java,
+        )
       assertEquals(HttpStatus.OK, answer.statusCode)
       assertTrue((answer.body?.get("overallScore") as Int) > 0)
       assertNotNull(answer.body?.get("feedback"))
     }
+  }
 
-    val done = rest.exchange(
-      "/interviews/sessions/$sessionId", HttpMethod.GET,
-      HttpEntity<Void>(bearer(token)), Map::class.java
-    )
+  /** 5b. The session completes and averages scores. */
+  private fun assertSessionCompleted(
+    token: String,
+    sessionId: String,
+  ) {
+    val done =
+      rest.exchange(
+        "/interviews/sessions/$sessionId",
+        HttpMethod.GET,
+        HttpEntity<Void>(bearer(token)),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.OK, done.statusCode)
     assertEquals("COMPLETED", done.body?.get("status"))
     assertNotNull(done.body?.get("completedAt"))
     assertNotNull(done.body?.get("averageScore"))
     assertEquals(5, (done.body?.get("answers") as List<*>).size)
+  }
 
-    // Re-answering a question replaces it (still 5 answers, still COMPLETED).
-    val replaced = rest.postForEntity(
-      "/interviews/sessions/$sessionId/answers",
-      HttpEntity(
-        mapOf("questionId" to questionList[0]["id"], "answerText" to answerText()),
-        bearer(token)
-      ),
-      Map::class.java
-    )
+  /** 5c. Re-answering a question replaces it (still 5 answers, still COMPLETED). */
+  private fun assertReAnswerReplaces(
+    token: String,
+    sessionId: String,
+    questionList: List<Map<String, Any?>>,
+  ) {
+    val replaced =
+      rest.postForEntity(
+        "/interviews/sessions/$sessionId/answers",
+        HttpEntity(
+          mapOf("questionId" to questionList[0]["id"], "answerText" to answerText()),
+          bearer(token),
+        ),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.OK, replaced.statusCode)
-    val again = rest.exchange(
-      "/interviews/sessions/$sessionId", HttpMethod.GET,
-      HttpEntity<Void>(bearer(token)), Map::class.java
-    )
+    val again =
+      rest.exchange(
+        "/interviews/sessions/$sessionId",
+        HttpMethod.GET,
+        HttpEntity<Void>(bearer(token)),
+        Map::class.java,
+      )
     assertEquals("COMPLETED", again.body?.get("status"))
     assertEquals(5, (again.body?.get("answers") as List<*>).size)
   }
@@ -241,20 +333,24 @@ class W2JourneyIT {
   @Test
   fun questionsWithoutJobIdIs400() {
     val email = "w2-" + UUID.randomUUID() + "@example.com"
-    val register = rest.postForEntity(
-      "/auth/register",
-      HttpEntity(
-        mapOf("email" to email, "fullName" to "W2 User", "password" to "Passw0rd!"),
-        jsonHeaders()
-      ),
-      Map::class.java
-    )
+    val register =
+      rest.postForEntity(
+        "/auth/register",
+        HttpEntity(
+          mapOf("email" to email, "fullName" to "W2 User", "password" to "Passw0rd!"),
+          jsonHeaders(),
+        ),
+        Map::class.java,
+      )
     val token = register.body?.get("accessToken") as String
 
-    val response = rest.exchange(
-      "/interviews/questions", HttpMethod.GET,
-      HttpEntity<Void>(bearer(token)), Map::class.java
-    )
+    val response =
+      rest.exchange(
+        "/interviews/questions",
+        HttpMethod.GET,
+        HttpEntity<Void>(bearer(token)),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
   }
 }

@@ -30,9 +30,8 @@ import java.util.concurrent.CompletionStage
  */
 @Component
 class ThreadPoolBulkheadGatewayFilterFactory(
-  private val registry: ThreadPoolBulkheadRegistry
+  private val registry: ThreadPoolBulkheadRegistry,
 ) : AbstractGatewayFilterFactory<ThreadPoolBulkheadGatewayFilterFactory.Config>(Config::class.java) {
-
   class Config {
     /** Name of the thread-pool bulkhead instance (see application.yml). */
     var name: String = "coach"

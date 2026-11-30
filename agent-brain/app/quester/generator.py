@@ -23,9 +23,9 @@ from typing import Protocol
 from app.quester import validate as v
 from app.quester.schemas import (
     AnalyzeFailureRequest,
+    GeneratedTest,
     GenerateTestsRequest,
     GenerateTestsResponse,
-    GeneratedTest,
     TriageResponse,
 )
 from app.quester.signatures import extract_failing_step, match_signature
@@ -36,9 +36,7 @@ MAX_LLM_FAILURE_CHARS = 8_000
 
 
 class LlmClient(Protocol):
-    async def chat(
-        self, messages: list[dict[str, str]], temperature: float | None = None
-    ) -> str | None: ...
+    async def chat(self, messages: list[dict[str, str]], temperature: float | None = None) -> str | None: ...
 
 
 class OllamaDownError(RuntimeError):
@@ -52,6 +50,7 @@ class GenerationError(RuntimeError):
 # --------------------------------------------------------------------------
 # test generation
 # --------------------------------------------------------------------------
+
 
 def _generation_prompt(req: GenerateTestsRequest) -> list[dict[str, str]]:
     endpoints = (
@@ -103,9 +102,7 @@ def _extract_json(text: str) -> dict[str, object] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
-async def generate_tests(
-    llm: LlmClient, req: GenerateTestsRequest
-) -> GenerateTestsResponse:
+async def generate_tests(llm: LlmClient, req: GenerateTestsRequest) -> GenerateTestsResponse:
     """Generate tests for ``req.target``; only validated tests are returned.
 
     Rejected tests are listed in ``warnings`` with the reason — they are
@@ -115,15 +112,16 @@ async def generate_tests(
     if reply is None:
         raise OllamaDownError("Ollama returned nothing (is it running on :11434?)")
     parsed = _extract_json(reply)
-    if parsed is None or not isinstance(parsed.get("tests"), list):
+    if parsed is None:
+        raise GenerationError("LLM reply was not JSON with a 'tests' list")
+    tests_raw = parsed.get("tests")
+    if not isinstance(tests_raw, list):
         raise GenerationError("LLM reply was not JSON with a 'tests' list")
     warnings: list[str] = []
     if not req.known_endpoints:
-        warnings.append(
-            "no known-endpoint list supplied — the only-known-endpoints guard did not run"
-        )
+        warnings.append("no known-endpoint list supplied — the only-known-endpoints guard did not run")
     tests: list[GeneratedTest] = []
-    for item in parsed["tests"]:
+    for item in tests_raw:
         if not isinstance(item, dict):
             warnings.append("Rejected a generated test: not an object with path/content")
             continue
@@ -138,9 +136,7 @@ async def generate_tests(
             warnings.extend(f"{path}: {note}" for note in notes)
             unknown = v.unknown_endpoints(content, req.known_endpoints)
             if unknown:
-                problems.append(
-                    "calls unknown endpoint(s): " + ", ".join(sorted(unknown))
-                )
+                problems.append("calls unknown endpoint(s): " + ", ".join(sorted(unknown)))
         if problems:
             warnings.append(f"Rejected {path or '(no path)'}: " + "; ".join(problems))
             continue
@@ -155,8 +151,7 @@ async def generate_tests(
 # --------------------------------------------------------------------------
 
 _GENERIC_CAUSE = (
-    "No deterministic signature matched this failure, so the cause could "
-    "not be pinned down from the excerpt alone."
+    "No deterministic signature matched this failure, so the cause could not be pinned down from the excerpt alone."
 )
 _GENERIC_DO_FIRST = (
     "Re-run the failing test in isolation with the full log and paste the "
@@ -188,9 +183,7 @@ def _triage_prompt(verdict: str, failure_text: str) -> list[dict[str, str]]:
     ]
 
 
-async def analyze_failure(
-    llm: LlmClient, req: AnalyzeFailureRequest
-) -> TriageResponse:
+async def analyze_failure(llm: LlmClient, req: AnalyzeFailureRequest) -> TriageResponse:
     """Triage a failure: deterministic signature first, LLM explains.
 
     When a signature matches, its verdict, likely cause and first action
@@ -215,9 +208,7 @@ async def analyze_failure(
         deterministic = False
         matched = None
 
-    explanation = await llm.chat(
-        _triage_prompt(verdict, req.failure_text), temperature=0
-    )
+    explanation = await llm.chat(_triage_prompt(verdict, req.failure_text), temperature=0)
     if explanation is not None:
         parsed = _extract_json(explanation)
         if parsed is not None:

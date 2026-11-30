@@ -29,7 +29,6 @@ from collections import OrderedDict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import httpx
 import uvicorn
 from fastmcp import FastMCP
 
@@ -166,7 +165,7 @@ async def tool_context() -> AsyncIterator[ToolContext]:
         for name, client in (("java", ctx.java), ("llm", ctx.llm)):
             try:
                 await client.aclose()
-            except Exception:  # noqa: BLE001 — close must never fail the call
+            except Exception:  # close must never fail the call
                 logger.warning("tool_context: failed to close %s client", name)
 
 
@@ -184,8 +183,12 @@ async def search_jobs(
     """Search jobs via the Java backend (GET /jobs). limit default 10, max 20."""
     async with tool_context() as ctx:
         return await mcp_tools.search_jobs(
-            ctx, query=query, location=location, work_type=workType,
-            sponsors_h1b=sponsorsH1b, limit=limit,
+            ctx,
+            query=query,
+            location=location,
+            work_type=workType,
+            sponsors_h1b=sponsorsH1b,
+            limit=limit,
         )
 
 
@@ -226,7 +229,7 @@ async def draft_application(jobId: str, resumeId: str | None = None) -> dict[str
 
 @mcp.tool
 async def apply_to_job(jobId: str, resumeId: str | None = None) -> dict[str, object]:
-    """Propose a job application as a Java approval (APPLY_JOB). Never applies directly."""
+    """Propose a job application as a Java approval (MARK_AS_APPLIED). Never applies directly."""
     async with tool_context() as ctx:
         return await mcp_tools.apply_to_job(ctx, jobId, resumeId)
 

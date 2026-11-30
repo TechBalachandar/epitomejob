@@ -17,16 +17,26 @@ import java.time.Duration
 import java.time.Instant
 
 class JobSearchCacheTest {
-
-  private val mapper: ObjectMapper = ObjectMapper()
-    .registerModule(KotlinModule.Builder().build())
-    .registerModule(JavaTimeModule())
+  private val mapper: ObjectMapper =
+    ObjectMapper()
+      .registerModule(KotlinModule.Builder().build())
+      .registerModule(JavaTimeModule())
 
   private fun jobDto(title: String): JobDto {
-    val job = Job(
-      title, "Northwind", "Reston, VA", "Hybrid", 120000, 160000, true,
-      listOf("Java"), "Summary.", "Backend", Instant.parse("2026-11-10T09:00:00Z")
-    )
+    val job =
+      Job(
+        title,
+        "Northwind",
+        "Reston, VA",
+        "Hybrid",
+        120000,
+        160000,
+        true,
+        listOf("Java"),
+        "Summary.",
+        "Backend",
+        Instant.parse("2026-11-10T09:00:00Z"),
+      )
     return JobDto.from(job)
   }
 
@@ -38,8 +48,9 @@ class JobSearchCacheTest {
   @Test
   fun keyIsStableForSameFilters() {
     val cache = JobSearchCache(InMemoryJsonCache(), mapper)
-    val a = cache.keyFor("backend", "Reston", "Hybrid", true, "adzuna", 0, 20)
-    val b = cache.keyFor("backend", "Reston", "Hybrid", true, "adzuna", 0, 20)
+    val criteria = fullCriteria()
+    val a = cache.keyFor(criteria)
+    val b = cache.keyFor(criteria)
     assertEquals(a, b)
     assertTrue(a.startsWith(JobSearchCache.PREFIX))
   }
@@ -47,19 +58,39 @@ class JobSearchCacheTest {
   @Test
   fun keyDiffersWhenAnyFilterDiffers() {
     val cache = JobSearchCache(InMemoryJsonCache(), mapper)
-    val base = cache.keyFor("backend", "Reston", "Hybrid", true, "adzuna", 0, 20)
-    assertNotEquals(base, cache.keyFor("ai", "Reston", "Hybrid", true, "adzuna", 0, 20))
-    assertNotEquals(base, cache.keyFor("backend", "Reston", "Hybrid", true, "adzuna", 1, 20))
-    assertNotEquals(base, cache.keyFor("backend", "Reston", "Hybrid", true, "adzuna", 0, 10))
-    assertNotEquals(base, cache.keyFor("backend", "Reston", "Hybrid", false, "adzuna", 0, 20))
+    val criteria = fullCriteria()
+    val base = cache.keyFor(criteria)
+    assertNotEquals(base, cache.keyFor(criteria.copy(query = "ai")))
+    assertNotEquals(base, cache.keyFor(criteria.copy(pageable = PageRequest.of(1, 20))))
+    assertNotEquals(base, cache.keyFor(criteria.copy(pageable = PageRequest.of(0, 10))))
+    assertNotEquals(base, cache.keyFor(criteria.copy(sponsorsH1b = false)))
   }
+
+  /** Every filter set, so the key tests can vary one field with copy(). */
+  private fun fullCriteria(): JobSearchCriteria =
+    JobSearchCriteria(
+      query = "backend",
+      location = "Reston",
+      workType = "Hybrid",
+      sponsorsH1b = true,
+      source = "adzuna",
+      pageable = PageRequest.of(0, 20),
+    )
 
   @Test
   fun nullAndEmptyFiltersShareAKey() {
     val cache = JobSearchCache(InMemoryJsonCache(), mapper)
     assertEquals(
-      cache.keyFor(null, null, null, null, null, 0, 20),
-      cache.keyFor("", "", "", null, "", 0, 20)
+      cache.keyFor(JobSearchCriteria(pageable = PageRequest.of(0, 20))),
+      cache.keyFor(
+        JobSearchCriteria(
+          query = "",
+          location = "",
+          workType = "",
+          source = "",
+          pageable = PageRequest.of(0, 20),
+        ),
+      ),
     )
   }
 
@@ -70,8 +101,16 @@ class JobSearchCacheTest {
     var loads = 0
     val pageable = PageRequest.of(0, 20)
 
-    val first = cache.search("backend", null, null, null, null, pageable) { ++loads; page("A", "B") }
-    val second = cache.search("backend", null, null, null, null, pageable) { ++loads; page("A", "B") }
+    val first =
+      cache.search(JobSearchCriteria(query = "backend", pageable = pageable)) {
+        ++loads
+        page("A", "B")
+      }
+    val second =
+      cache.search(JobSearchCriteria(query = "backend", pageable = pageable)) {
+        ++loads
+        page("A", "B")
+      }
 
     assertEquals(1, loads)
     assertEquals(listOf("A", "B"), first.content.map { it.title })
@@ -85,8 +124,14 @@ class JobSearchCacheTest {
   fun differentPageLoadsAgain() {
     val cache = JobSearchCache(InMemoryJsonCache(), mapper)
     var loads = 0
-    cache.search(null, null, null, null, null, PageRequest.of(0, 20)) { ++loads; page("A") }
-    cache.search(null, null, null, null, null, PageRequest.of(1, 20)) { ++loads; page("B") }
+    cache.search(JobSearchCriteria(pageable = PageRequest.of(0, 20))) {
+      ++loads
+      page("A")
+    }
+    cache.search(JobSearchCriteria(pageable = PageRequest.of(1, 20))) {
+      ++loads
+      page("B")
+    }
     assertEquals(2, loads)
   }
 
@@ -94,12 +139,14 @@ class JobSearchCacheTest {
   fun unreadableEntryRefills() {
     val backing = InMemoryJsonCache()
     val cache = JobSearchCache(backing, mapper)
-    backing.store[cache.keyFor(null, null, null, null, null, 0, 20)] = "not json at all"
+    backing.store[cache.keyFor(JobSearchCriteria(pageable = PageRequest.of(0, 20)))] = "not json at all"
     var loads = 0
 
-    val result = cache.search(null, null, null, null, null, PageRequest.of(0, 20)) {
-      ++loads; page("A")
-    }
+    val result =
+      cache.search(JobSearchCriteria(pageable = PageRequest.of(0, 20))) {
+        ++loads
+        page("A")
+      }
 
     assertEquals(1, loads)
     assertEquals("A", result.content[0].title)

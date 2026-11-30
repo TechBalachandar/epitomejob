@@ -6,10 +6,20 @@ import java.util.Optional
 import java.util.UUID
 
 interface EntitlementRepository : JpaRepository<Entitlement, UUID> {
+  fun existsByUserIdAndPlanCodeAndStatus(
+    userId: UUID,
+    planCode: String,
+    status: String,
+  ): Boolean
 
-  fun existsByUserIdAndPlanCodeAndStatus(userId: UUID, planCode: String, status: String): Boolean
+  fun findFirstByUserIdAndStatusOrderByStartedAtDesc(
+    userId: UUID,
+    status: String,
+  ): Optional<Entitlement>
 
-  fun findFirstByUserIdAndStatusOrderByStartedAtDesc(userId: UUID, status: String): Optional<Entitlement>
-
-  fun countByUserIdAndPlanCodeAndStatus(userId: UUID, planCode: String, status: String): Long
+  fun countByUserIdAndPlanCodeAndStatus(
+    userId: UUID,
+    planCode: String,
+    status: String,
+  ): Long
 }

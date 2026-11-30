@@ -1,9 +1,12 @@
 """Routing tests: LLM routing + the contract §6 keyword fallback table."""
 
+from typing import cast
+
 import pytest
 
 from app.graph.router import FALLBACK_RULES, route_fallback, route_with_llm
 from app.graph.state import SPECIALISTS
+from app.llm import OllamaClient
 from tests.fakes import FakeOllama
 
 
@@ -44,14 +47,14 @@ def test_fallback_table_covers_all_specialists() -> None:
 
 async def test_route_with_llm_accepts_valid_name() -> None:
     llm = FakeOllama(down=False, chat_replies=["matching"])
-    assert await route_with_llm("hello", llm) == "matching"
+    assert await route_with_llm("hello", cast(OllamaClient, llm)) == "matching"
 
 
 async def test_route_with_llm_rejects_garbage() -> None:
     llm = FakeOllama(down=False, chat_replies=["not a specialist at all"])
-    assert await route_with_llm("hello", llm) is None
+    assert await route_with_llm("hello", cast(OllamaClient, llm)) is None
 
 
 async def test_route_with_llm_none_when_ollama_down() -> None:
     llm = FakeOllama(down=True)
-    assert await route_with_llm("hello", llm) is None
+    assert await route_with_llm("hello", cast(OllamaClient, llm)) is None

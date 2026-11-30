@@ -8,5 +8,5 @@ data class MatchDto(
   val score: Int,
   val reasons: List<MatchReasonDto>,
   val gaps: List<String>,
-  val source: String
+  val source: String,
 )

@@ -11,18 +11,17 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/matches")
-class MatchingController(private val service: MatchingService) {
-
+class MatchingController(
+  private val service: MatchingService,
+) {
   @GetMapping("/me")
-  fun matchesForMe(@RequestParam(required = false) resumeId: UUID?): List<MatchDto> {
-    return service.matchesForMe(resumeId)
-  }
+  fun matchesForMe(
+    @RequestParam(required = false) resumeId: UUID?,
+  ): List<MatchDto> = service.matchesForMe(resumeId)
 
   @GetMapping("/{jobId}")
   fun matchForJob(
     @PathVariable jobId: UUID,
-    @RequestParam(required = false) resumeId: UUID?
-  ): MatchDto {
-    return service.matchForJob(jobId, resumeId)
-  }
+    @RequestParam(required = false) resumeId: UUID?,
+  ): MatchDto = service.matchForJob(jobId, resumeId)
 }

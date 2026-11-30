@@ -7,5 +7,5 @@ data class AuthResponse(
   val expiresInMs: Long,
   val userId: String,
   val email: String,
-  val role: String
+  val role: String,
 )

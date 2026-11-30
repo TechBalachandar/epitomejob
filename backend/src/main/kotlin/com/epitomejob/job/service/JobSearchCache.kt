@@ -1,5 +1,6 @@
 package com.epitomejob.job.service
 
+import com.epitomejob.common.cache.CacheCodec
 import com.epitomejob.common.cache.JsonCache
 import com.epitomejob.common.util.HashUtil
 import com.epitomejob.job.dto.JobDto
@@ -9,7 +10,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
-import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import java.time.Duration
 
@@ -27,8 +27,10 @@ import java.time.Duration
  * record below.
  */
 @Service
-class JobSearchCache(private val cache: JsonCache, private val mapper: ObjectMapper) {
-
+class JobSearchCache(
+  private val cache: JsonCache,
+  private val mapper: ObjectMapper,
+) {
   private val log = LoggerFactory.getLogger(JobSearchCache::class.java)
 
   /** Serialised page: content + the pagination fields PageImpl needs. */
@@ -36,13 +38,12 @@ class JobSearchCache(private val cache: JsonCache, private val mapper: ObjectMap
     val content: List<JobDto>,
     val totalElements: Long,
     val number: Int,
-    val size: Int
+    val size: Int,
   ) {
     fun toPage(): Page<JobDto> = PageImpl(content, PageRequest.of(number, size), totalElements)
 
     companion object {
-      fun from(page: Page<JobDto>) =
-        CachedJobPage(page.content, page.totalElements, page.number, page.size)
+      fun from(page: Page<JobDto>) = CachedJobPage(page.content, page.totalElements, page.number, page.size)
     }
   }
 
@@ -52,44 +53,34 @@ class JobSearchCache(private val cache: JsonCache, private val mapper: ObjectMap
    * [JsonCache.getOrRefill] and stores the result.
    */
   fun search(
-    query: String?,
-    location: String?,
-    workType: String?,
-    sponsorsH1b: Boolean?,
-    source: String?,
-    pageable: Pageable,
-    loader: () -> Page<JobDto>
+    criteria: JobSearchCriteria,
+    loader: () -> Page<JobDto>,
   ): Page<JobDto> =
     cache.getOrRefill(
-      keyFor(query, location, workType, sponsorsH1b, source, pageable.pageNumber, pageable.pageSize),
+      keyFor(criteria),
       TTL,
-      { page -> mapper.writeValueAsString(CachedJobPage.from(page)) },
-      { raw ->
-        runCatching { mapper.readValue<CachedJobPage>(raw).toPage() }
-          .onFailure { log.warn("Cached job page is unreadable; treating as a miss: {}", it.message) }
-          .getOrNull()
-      },
-      loader
+      CacheCodec(
+        { page -> mapper.writeValueAsString(CachedJobPage.from(page)) },
+        { raw ->
+          runCatching { mapper.readValue<CachedJobPage>(raw).toPage() }
+            .onFailure { log.warn("Cached job page is unreadable; treating as a miss: {}", it.message) }
+            .getOrNull()
+        },
+      ),
+      loader,
     )
 
-  fun keyFor(
-    query: String?,
-    location: String?,
-    workType: String?,
-    sponsorsH1b: Boolean?,
-    source: String?,
-    page: Int,
-    size: Int
-  ): String {
-    val canonical = listOf(
-      "q=${query.orEmpty()}",
-      "loc=${location.orEmpty()}",
-      "wt=${workType.orEmpty()}",
-      "h1b=${sponsorsH1b?.toString().orEmpty()}",
-      "src=${source.orEmpty()}",
-      "p=$page",
-      "s=$size"
-    ).joinToString("|")
+  fun keyFor(criteria: JobSearchCriteria): String {
+    val canonical =
+      listOf(
+        "q=${criteria.query.orEmpty()}",
+        "loc=${criteria.location.orEmpty()}",
+        "wt=${criteria.workType.orEmpty()}",
+        "h1b=${criteria.sponsorsH1b?.toString().orEmpty()}",
+        "src=${criteria.source.orEmpty()}",
+        "p=${criteria.pageable.pageNumber}",
+        "s=${criteria.pageable.pageSize}",
+      ).joinToString("|")
     return PREFIX + HashUtil.sha256(canonical)
   }
 

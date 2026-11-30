@@ -16,26 +16,27 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/approvals")
-class ApprovalController(private val service: ApprovalService) {
-
+class ApprovalController(
+  private val service: ApprovalService,
+) {
   @PostMapping
-  fun propose(@Valid @RequestBody req: ProposeRequest): ResponseEntity<ApprovalResponse> {
-    return ResponseEntity.status(HttpStatus.CREATED)
+  fun propose(
+    @Valid @RequestBody req: ProposeRequest,
+  ): ResponseEntity<ApprovalResponse> =
+    ResponseEntity
+      .status(HttpStatus.CREATED)
       .body(ApprovalResponse.from(service.propose(req.action, req.payload)))
-  }
 
   @PostMapping("/{id}/approve")
-  fun approve(@PathVariable id: UUID): ApprovalResponse {
-    return ApprovalResponse.from(service.decide(id, true))
-  }
+  fun approve(
+    @PathVariable id: UUID,
+  ): ApprovalResponse = ApprovalResponse.from(service.decide(id, true))
 
   @PostMapping("/{id}/reject")
-  fun reject(@PathVariable id: UUID): ApprovalResponse {
-    return ApprovalResponse.from(service.decide(id, false))
-  }
+  fun reject(
+    @PathVariable id: UUID,
+  ): ApprovalResponse = ApprovalResponse.from(service.decide(id, false))
 
   @GetMapping("/pending")
-  fun pending(): List<ApprovalResponse> {
-    return service.pendingMine().map { ApprovalResponse.from(it) }
-  }
+  fun pending(): List<ApprovalResponse> = service.pendingMine().map { ApprovalResponse.from(it) }
 }

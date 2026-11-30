@@ -1,16 +1,15 @@
 package com.epitomejob.resumebuilder.service
 
 import com.epitomejob.resumebuilder.dto.ResumeBuilderDtos.TemplateDto
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
-import org.junit.jupiter.api.Test
-import org.springframework.web.server.ResponseStatusException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.springframework.web.server.ResponseStatusException
 
 class TemplateServiceTest {
-
   private val mapper = ObjectMapper()
   private val service = TemplateService(mapper)
 
@@ -33,7 +32,8 @@ class TemplateServiceTest {
   @Test
   fun listsThreeTemplates() {
     assertThat(service.listTemplates()).hasSize(3)
-    assertThat(service.listTemplates()).extracting("id")
+    assertThat(service.listTemplates())
+      .extracting("id")
       .containsExactlyInAnyOrder("modern", "classic", "minimal")
   }
 

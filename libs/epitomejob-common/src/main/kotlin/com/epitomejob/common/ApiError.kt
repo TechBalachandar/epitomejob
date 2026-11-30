@@ -14,4 +14,8 @@ import com.fasterxml.jackson.annotation.JsonInclude
  *                (may be null when no trace id was present)
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-data class ApiError(val code: String, val message: String, val traceId: String?)
+data class ApiError(
+  val code: String,
+  val message: String,
+  val traceId: String?,
+)

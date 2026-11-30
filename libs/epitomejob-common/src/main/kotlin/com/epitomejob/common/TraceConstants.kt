@@ -10,7 +10,6 @@ package com.epitomejob.common
  * {@code TraceConstants.REQUEST_ID_HEADER} unchanged.
  */
 object TraceConstants {
-
   /** Request/response header carrying the end-to-end trace id. */
   const val REQUEST_ID_HEADER = "X-Request-Id"
 

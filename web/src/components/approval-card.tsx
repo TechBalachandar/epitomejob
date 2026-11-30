@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { payloadSummary, timeLeft } from "@/lib/approvals";
 import type { Approval } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +18,12 @@ interface ApprovalCardProps {
 export function ApprovalCard({ approval, disabled, onApprove, onReject }: ApprovalCardProps) {
   // An expired approval can no longer be decided — the backend correctly
   // refuses it with 410 — so it gets a muted card and no decision buttons.
-  const isExpired = new Date(approval.expiresAt).getTime() <= Date.now();
+  // "Now" is captured once at mount: expiry is a stable fact for the
+  // card's lifetime (the inbox does not live-update), and reading the
+  // clock during render would make the result depend on when React
+  // happens to re-render.
+  const [now] = useState(() => Date.now());
+  const isExpired = new Date(approval.expiresAt).getTime() <= now;
   return (
     <Card className={isExpired ? "opacity-60" : undefined}>
       <CardHeader>

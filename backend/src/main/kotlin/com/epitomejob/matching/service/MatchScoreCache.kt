@@ -1,5 +1,6 @@
 package com.epitomejob.matching.service
 
+import com.epitomejob.common.cache.CacheCodec
 import com.epitomejob.common.cache.JsonCache
 import com.epitomejob.matching.dto.MatchDto
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -21,8 +22,10 @@ import java.util.UUID
  * place" path exists.
  */
 @Service
-class MatchScoreCache(private val cache: JsonCache, private val mapper: ObjectMapper) {
-
+class MatchScoreCache(
+  private val cache: JsonCache,
+  private val mapper: ObjectMapper,
+) {
   private val log = LoggerFactory.getLogger(MatchScoreCache::class.java)
 
   /**
@@ -30,17 +33,23 @@ class MatchScoreCache(private val cache: JsonCache, private val mapper: ObjectMa
    * [loader] (full recompute) under the stampede lock in
    * [JsonCache.getOrRefill] and stores the result.
    */
-  fun matchesForMe(userId: UUID, resumeId: UUID?, loader: () -> List<MatchDto>): List<MatchDto> =
+  fun matchesForMe(
+    userId: UUID,
+    resumeId: UUID?,
+    loader: () -> List<MatchDto>,
+  ): List<MatchDto> =
     cache.getOrRefill(
       keyFor(userId, resumeId),
       TTL,
-      { matches -> mapper.writeValueAsString(matches) },
-      { raw ->
-        runCatching { mapper.readValue<List<MatchDto>>(raw) }
-          .onFailure { log.warn("Cached match list is unreadable; treating as a miss: {}", it.message) }
-          .getOrNull()
-      },
-      loader
+      CacheCodec(
+        { matches -> mapper.writeValueAsString(matches) },
+        { raw ->
+          runCatching { mapper.readValue<List<MatchDto>>(raw) }
+            .onFailure { log.warn("Cached match list is unreadable; treating as a miss: {}", it.message) }
+            .getOrNull()
+        },
+      ),
+      loader,
     )
 
   /** Delete-on-write: drop every cached match list for one user. */
@@ -48,8 +57,10 @@ class MatchScoreCache(private val cache: JsonCache, private val mapper: ObjectMa
     cache.deleteByPattern("$PREFIX$userId:*")
   }
 
-  fun keyFor(userId: UUID, resumeId: UUID?): String =
-    PREFIX + userId + ":" + (resumeId?.toString() ?: "latest")
+  fun keyFor(
+    userId: UUID,
+    resumeId: UUID?,
+  ): String = PREFIX + userId + ":" + (resumeId?.toString() ?: "latest")
 
   companion object {
     const val PREFIX = "matches:"

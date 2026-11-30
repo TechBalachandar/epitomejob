@@ -24,10 +24,11 @@ import javax.crypto.SecretKey
  * that changes.
  */
 @Service
-class JwtTokenService(@Value("\${app.jwt.secret}") secret: String) {
-
+class JwtTokenService(
+  @Value("\${app.jwt.secret}") secret: String,
+) {
   private val signingKey: SecretKey =
-      Keys.hmacShaKeyFor(secret.toByteArray(StandardCharsets.UTF_8))
+    Keys.hmacShaKeyFor(secret.toByteArray(StandardCharsets.UTF_8))
 
   /** Returns the user id (JWT subject) or throws IllegalArgumentException. */
   fun userIdFromToken(token: String): UUID {
@@ -35,22 +36,27 @@ class JwtTokenService(@Value("\${app.jwt.secret}") secret: String) {
     if (AppConstants.Security.TOKEN_TYPE_REFRESH == claims[AppConstants.Security.CLAIM_TYPE]) {
       throw IllegalArgumentException(AppConstants.Errors.REFRESH_TOKEN_NOT_ALLOWED)
     }
-    try {
-      return UUID.fromString(claims.subject)
+    return subjectUuid(claims)
+  }
+
+  /** The subject as a UUID, or IllegalArgumentException when it is missing or malformed. */
+  private fun subjectUuid(claims: Claims): UUID {
+    val subject = claims.subject ?: throw IllegalArgumentException(AppConstants.Errors.INVALID_OR_EXPIRED_TOKEN)
+    return try {
+      UUID.fromString(subject)
     } catch (ex: IllegalArgumentException) {
-      throw IllegalArgumentException(AppConstants.Errors.INVALID_OR_EXPIRED_TOKEN, ex)
-    } catch (ex: NullPointerException) {
       throw IllegalArgumentException(AppConstants.Errors.INVALID_OR_EXPIRED_TOKEN, ex)
     }
   }
 
   private fun parse(token: String): Claims {
     try {
-      return Jwts.parser()
-          .verifyWith(signingKey)
-          .build()
-          .parseSignedClaims(token)
-          .payload
+      return Jwts
+        .parser()
+        .verifyWith(signingKey)
+        .build()
+        .parseSignedClaims(token)
+        .payload
     } catch (ex: JwtException) {
       // Expired, badly signed, malformed — all one 401, no detail leaked.
       throw IllegalArgumentException(AppConstants.Errors.INVALID_OR_EXPIRED_TOKEN, ex)

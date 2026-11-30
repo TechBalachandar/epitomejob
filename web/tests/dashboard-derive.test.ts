@@ -111,8 +111,8 @@ describe("deriveNextSteps", () => {
 
   it("shows the pending-approval count with the approvals link", () => {
     const approvals = [
-      { id: "a1", userId: "u", action: "APPLY_JOB", payload: "{}", status: "PENDING", expiresAt: "2026-11-20T00:00:00Z", decidedAt: null },
-      { id: "a2", userId: "u", action: "APPLY_JOB", payload: "{}", status: "PENDING", expiresAt: "2026-11-20T00:00:00Z", decidedAt: null },
+      { id: "a1", userId: "u", action: "MARK_AS_APPLIED", payload: "{}", status: "PENDING", expiresAt: "2026-11-20T00:00:00Z", decidedAt: null },
+      { id: "a2", userId: "u", action: "MARK_AS_APPLIED", payload: "{}", status: "PENDING", expiresAt: "2026-11-20T00:00:00Z", decidedAt: null },
     ] as Approval[];
     const steps = deriveNextSteps({ ...full, pendingApprovals: approvals });
     expect(steps).toContainEqual({
@@ -134,7 +134,7 @@ describe("deriveNextSteps", () => {
       resumes: [],
       profile: profile({ completeness: 40, headline: "" }),
       pendingApprovals: [
-        { id: "a1", userId: "u", action: "APPLY_JOB", payload: "{}", status: "PENDING", expiresAt: "2026-11-20T00:00:00Z", decidedAt: null },
+        { id: "a1", userId: "u", action: "MARK_AS_APPLIED", payload: "{}", status: "PENDING", expiresAt: "2026-11-20T00:00:00Z", decidedAt: null },
       ] as Approval[],
       matches: [match(92)],
     });
@@ -176,7 +176,7 @@ describe("deriveRecentActivity", () => {
       { id: "t2", jobId: "j2", title: "Job B", company: "Co B", resumeId: null, status: "APPLIED", notes: null, createdAt: "2026-11-09T00:00:00Z", updatedAt: "2026-11-09T10:00:00Z" },
     ] as TrackerDto[];
     const approvals = [
-      { id: "a1", userId: "u", action: "APPLY_JOB", payload: "{}", status: "APPROVED", expiresAt: "2026-11-20T00:00:00Z", decidedAt: "2026-11-11T09:00:00Z" },
+      { id: "a1", userId: "u", action: "MARK_AS_APPLIED", payload: "{}", status: "APPROVED", expiresAt: "2026-11-20T00:00:00Z", decidedAt: "2026-11-11T09:00:00Z" },
     ] as Approval[];
     const resumes = [resume({ createdAt: "2026-11-13T08:00:00Z" })];
     const activity = deriveRecentActivity({ tracker, approvals, resumes });

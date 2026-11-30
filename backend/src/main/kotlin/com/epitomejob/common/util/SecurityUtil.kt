@@ -12,7 +12,6 @@ import java.util.UUID
  * `SecurityUtil.currentUserId()` unchanged.
  */
 object SecurityUtil {
-
   /**
    * The authenticated user's id — the JWT subject. Services check ownership
    * against this, not just controllers. The JWT filter always sets the

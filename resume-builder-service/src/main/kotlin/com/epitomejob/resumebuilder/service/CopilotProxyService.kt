@@ -38,16 +38,19 @@ class CopilotProxyService(
   // the RestClient bean name, which is how Spring picks it over the
   // javaBackendRestClient bean.
   private val agentBrainRestClient: RestClient,
-  private val mapper: ObjectMapper
+  private val mapper: ObjectMapper,
 ) {
-
   /**
    * Forwards the client's copilot request plus the user id, document id and
    * current resume state — everything the Co-Pilot needs — to the
    * agent-brain and returns its JSON verbatim.
    */
-  fun copilot(documentId: UUID, state: JsonNode,
-      clientRequest: JsonNode?, authorization: String): ResponseEntity<String> {
+  fun copilot(
+    documentId: UUID,
+    state: JsonNode,
+    clientRequest: JsonNode?,
+    authorization: String,
+  ): ResponseEntity<String> {
     val body = mapper.createObjectNode()
     if (clientRequest != null && clientRequest.isObject) {
       body.setAll<JsonNode>(clientRequest as ObjectNode)
@@ -56,20 +59,24 @@ class CopilotProxyService(
     body.put("documentId", documentId.toString())
     body.set<JsonNode>("resumeState", state)
     try {
-      val response = agentBrainRestClient.post()
+      val response =
+        agentBrainRestClient
+          .post()
           .uri(AppConstants.Downstream.COPILOT_PATH)
           .header(AppConstants.Http.AUTHORIZATION_HEADER, authorization)
           .contentType(MediaType.APPLICATION_JSON)
           .body(body)
           .retrieve()
           .toEntity(String::class.java)
-      return ResponseEntity.status(response.statusCode)
-          .contentType(contentTypeOf(response.headers))
-          .body(response.body)
+      return ResponseEntity
+        .status(response.statusCode)
+        .contentType(contentTypeOf(response.headers))
+        .body(response.body)
     } catch (ex: HttpStatusCodeException) {
-      return ResponseEntity.status(ex.statusCode)
-          .contentType(contentTypeOf(ex.responseHeaders))
-          .body(ex.responseBodyAsString)
+      return ResponseEntity
+        .status(ex.statusCode)
+        .contentType(contentTypeOf(ex.responseHeaders))
+        .body(ex.responseBodyAsString)
     } catch (ex: ResourceAccessException) {
       throw AgentUnavailableException(AppConstants.Errors.AGENT_UNAVAILABLE_MESSAGE, ex)
     }

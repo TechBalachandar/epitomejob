@@ -13,6 +13,8 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
+import java.sql.Connection
+import java.sql.Statement
 import javax.sql.DataSource
 
 /**
@@ -33,25 +35,26 @@ import javax.sql.DataSource
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class ExplainHotQueriesIT {
-
   companion object {
     @Container
     @JvmStatic
-    val postgres: PostgreSQLContainer<*> = PostgreSQLContainer("pgvector/pgvector:pg16")
-      .withDatabaseName("epitomejob")
-      .withUsername("epitomejob")
-      .withPassword("epitomejob-dev")
+    val postgres: PostgreSQLContainer<*> =
+      PostgreSQLContainer("pgvector/pgvector:pg16")
+        .withDatabaseName("epitomejob")
+        .withUsername("epitomejob")
+        .withPassword("epitomejob-dev")
 
     @Container
     @JvmStatic
-    val rustfs: GenericContainer<*> = GenericContainer("rustfs/rustfs:1.0.1")
-      .withExposedPorts(9000, 9001)
-      .withEnv("RUSTFS_ACCESS_KEY", "minioadmin")
-      .withEnv("RUSTFS_SECRET_KEY", "minioadmin-dev")
-      .withEnv("RUSTFS_ADDRESS", ":9000")
-      .withEnv("RUSTFS_CONSOLE_ADDRESS", ":9001")
-      .withEnv("RUSTFS_CONSOLE_ENABLE", "true")
-      .waitingFor(Wait.forListeningPort())
+    val rustfs: GenericContainer<*> =
+      GenericContainer("rustfs/rustfs:1.0.1")
+        .withExposedPorts(9000, 9001)
+        .withEnv("RUSTFS_ACCESS_KEY", "minioadmin")
+        .withEnv("RUSTFS_SECRET_KEY", "minioadmin-dev")
+        .withEnv("RUSTFS_ADDRESS", ":9000")
+        .withEnv("RUSTFS_CONSOLE_ADDRESS", ":9001")
+        .withEnv("RUSTFS_CONSOLE_ENABLE", "true")
+        .waitingFor(Wait.forListeningPort())
 
     @DynamicPropertySource
     @JvmStatic
@@ -81,58 +84,81 @@ class ExplainHotQueriesIT {
   }
 
   /** Runs EXPLAIN (ANALYZE, BUFFERS) and returns the whole plan as text. */
-  private fun explain(sql: String, disableSeqScan: Boolean): String {
+  private fun explain(
+    sql: String,
+    disableSeqScan: Boolean,
+  ): String {
     dataSource.connection.use { conn ->
-      conn.createStatement().use { stmt ->
-        try {
-          if (disableSeqScan) stmt.execute("SET enable_seqscan = off")
-          val plan = StringBuilder()
-          stmt.executeQuery("EXPLAIN (ANALYZE, BUFFERS) $sql").use { rs ->
-            while (rs.next()) plan.append(rs.getString(1)).append('\n')
-          }
-          return plan.toString()
-        } finally {
-          // The connection returns to the pool: reset the setting so it
-          // cannot leak into another test's plan.
-          if (disableSeqScan) stmt.execute("RESET enable_seqscan")
-        }
+      return explainOnConnection(conn, sql, disableSeqScan)
+    }
+  }
+
+  /** Runs the EXPLAIN on one connection, resetting the seqscan setting after. */
+  private fun explainOnConnection(
+    conn: Connection,
+    sql: String,
+    disableSeqScan: Boolean,
+  ): String {
+    conn.createStatement().use { stmt ->
+      try {
+        if (disableSeqScan) stmt.execute("SET enable_seqscan = off")
+        return runExplain(stmt, sql)
+      } finally {
+        // The connection returns to the pool: reset the setting so it
+        // cannot leak into another test's plan.
+        if (disableSeqScan) stmt.execute("RESET enable_seqscan")
       }
     }
   }
 
+  /** Runs the EXPLAIN and returns the whole plan as text. */
+  private fun runExplain(
+    stmt: Statement,
+    sql: String,
+  ): String {
+    val plan = StringBuilder()
+    stmt.executeQuery("EXPLAIN (ANALYZE, BUFFERS) $sql").use { rs ->
+      while (rs.next()) plan.append(rs.getString(1)).append('\n')
+    }
+    return plan.toString()
+  }
+
   @Test
   fun trackerListUsesUserIndex() {
-    val plan = explain(
-      "SELECT * FROM tracker.entries WHERE user_id = '00000000-0000-4000-8000-000000000001' ORDER BY created_at DESC",
-      disableSeqScan = true
-    )
+    val plan =
+      explain(
+        "SELECT * FROM tracker.entries WHERE user_id = '00000000-0000-4000-8000-000000000001' ORDER BY created_at DESC",
+        disableSeqScan = true,
+      )
     assertTrue(
       plan.contains("Index Scan using idx_tracker_user"),
-      "tracker list must use idx_tracker_user; plan was:\n$plan"
+      "tracker list must use idx_tracker_user; plan was:\n$plan",
     )
   }
 
   @Test
   fun pendingApprovalsUseUserStatusIndex() {
-    val plan = explain(
-      "SELECT * FROM coach.approvals WHERE user_id = '00000000-0000-4000-8000-000000000001' AND status = 'PENDING' ORDER BY expires_at ASC",
-      disableSeqScan = true
-    )
+    val plan =
+      explain(
+        "SELECT * FROM coach.approvals WHERE user_id = '00000000-0000-4000-8000-000000000001' AND status = 'PENDING' ORDER BY expires_at ASC",
+        disableSeqScan = true,
+      )
     assertTrue(
       plan.contains("Index Scan using idx_approvals_user_status"),
-      "pending approvals must use idx_approvals_user_status; plan was:\n$plan"
+      "pending approvals must use idx_approvals_user_status; plan was:\n$plan",
     )
   }
 
   @Test
   fun notificationListUsesUserIndex() {
-    val plan = explain(
-      "SELECT * FROM notification.notifications WHERE user_id = '00000000-0000-4000-8000-000000000001' ORDER BY created_at DESC LIMIT 20",
-      disableSeqScan = true
-    )
+    val plan =
+      explain(
+        "SELECT * FROM notification.notifications WHERE user_id = '00000000-0000-4000-8000-000000000001' ORDER BY created_at DESC LIMIT 20",
+        disableSeqScan = true,
+      )
     assertTrue(
       plan.contains("Index Scan using idx_notifications_user"),
-      "notification list must use idx_notifications_user; plan was:\n$plan"
+      "notification list must use idx_notifications_user; plan was:\n$plan",
     )
   }
 
@@ -141,7 +167,7 @@ class ExplainHotQueriesIT {
     val plan = explain("SELECT * FROM job.jobs", disableSeqScan = false)
     assertTrue(
       plan.contains("Seq Scan on jobs"),
-      "job findAll has no predicate — a Seq Scan is the correct plan; plan was:\n$plan"
+      "job findAll has no predicate — a Seq Scan is the correct plan; plan was:\n$plan",
     )
   }
 
@@ -152,7 +178,7 @@ class ExplainHotQueriesIT {
     val plan = explain("SELECT * FROM job.jobs", disableSeqScan = false)
     assertTrue(
       plan.contains("Seq Scan on jobs"),
-      "match scoring scans all jobs — a Seq Scan is the correct plan; plan was:\n$plan"
+      "match scoring scans all jobs — a Seq Scan is the correct plan; plan was:\n$plan",
     )
   }
 }

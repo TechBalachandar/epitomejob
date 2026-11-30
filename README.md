@@ -88,7 +88,7 @@ docker compose -f backend/docker-compose.yml exec postgres psql \
 does this for you. The "already exists" error on a second run is harmless.)
 
 Never run `docker compose down -v` on the root stack — it deletes the
-Kafka and Elasticsearch data. Plain `docker compose down` keeps everything.
+Elasticsearch data. Plain `docker compose down` keeps everything.
 
 ### 3. Check it works
 
@@ -121,7 +121,7 @@ log out → a protected page redirects to `/login`.
 | Temporal UI | http://localhost:8233 |
 | Jaeger UI | http://localhost:16686 |
 | Kibana | http://localhost:5601 |
-| Postgres | `:5432` · RustFS `:9000`, console `:9001` · Redis `:6379` · Kafka `:9092` (in-network only) · Elasticsearch `:9200` |
+| Postgres | `:5432` · RustFS `:9000`, console `:9001` · Redis `:6379` · Elasticsearch `:9200` |
 
 API docs (standalone backend only): http://localhost:8080/swagger-ui.html.
 
@@ -172,7 +172,7 @@ compose down`, but `down -v` deletes it — and there is no replica.
   script's header comment — read them before running).
 - **What is NOT backed up:** Redis (disposable cache — job pages,
   match scores), the RustFS resume blobs (re-uploadable from the
-  user's files), Kafka topics (no consumer yet). If resume blobs ever
+  user's files). If resume blobs ever
   need restoring, back up the `rustfs-data` volume too.
 
 ## Rules

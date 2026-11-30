@@ -20,16 +20,26 @@ data class JobDto(
   val role: String,
   val postedAt: Instant,
   val source: String,
-  val sourceUrl: String?
+  val sourceUrl: String?,
 ) {
   companion object {
-    fun from(job: Job): JobDto {
-      return JobDto(
-        job.id, job.title, job.company, job.location,
-        job.workType, job.salaryMin, job.salaryMax, job.currency,
-        job.sponsorsH1b, job.skills, job.summary, job.role,
-        job.postedAt, job.source, job.sourceUrl
+    fun from(job: Job): JobDto =
+      JobDto(
+        job.id,
+        job.title,
+        job.company,
+        job.location,
+        job.workType,
+        job.salaryMin,
+        job.salaryMax,
+        job.currency,
+        job.sponsorsH1b,
+        job.skills,
+        job.summary,
+        job.role,
+        job.postedAt,
+        job.source,
+        job.sourceUrl,
       )
-    }
   }
 }

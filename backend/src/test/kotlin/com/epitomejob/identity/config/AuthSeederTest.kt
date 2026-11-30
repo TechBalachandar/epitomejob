@@ -15,7 +15,6 @@ import java.util.Optional
 
 @ExtendWith(MockitoExtension::class)
 class AuthSeederTest {
-
   @Mock
   private lateinit var users: UserRepository
 
@@ -34,7 +33,8 @@ class AuthSeederTest {
 
   @Test
   fun skipsSeedingWhenDevAccountExists() {
-    Mockito.`when`(users.findByEmail(AuthSeeder.DEV_EMAIL))
+    Mockito
+      .`when`(users.findByEmail(AuthSeeder.DEV_EMAIL))
       .thenReturn(Optional.of(User(AuthSeeder.DEV_EMAIL, "hashed", "Dev User")))
 
     AuthSeeder(users, passwords).run()

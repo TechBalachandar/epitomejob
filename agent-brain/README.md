@@ -16,7 +16,7 @@ LLM key, no LangSmith key, ever, for dev.
 | `app/rag/chunking.py` | 512 chars / 50 overlap (§5) |
 | `app/rag/store.py` | psycopg raw SQL; hybrid vector + tsvector retrieval fused with RRF k=60 (§5) |
 | `app/rag/index.py` | Lazy idempotent indexing of seeded jobs + latest READY resume |
-| `app/graph/` | `state.py`, `router.py` (LLM routing + §6 keyword fallback, first match wins), `supervisor.py` (LangGraph supervisor → specialist → respond), `specialists.py` (6 nodes) |
+| `app/graph/` | `state.py`, `router.py` (LLM routing + §6 keyword fallback, first match wins), `supervisor.py` (LangGraph supervisor → specialist → respond), `specialists/` package (6 nodes) |
 | `app/mcp/tools.py` | All 7 tools exactly per §4; write tools propose approvals only, never write directly |
 | `app/mcp/server.py` | FastMCP SSE server on :8001, path `/sse`; Bearer validated once per connection (cached 15 min) |
 | `app/temporal/` | `CoachWorkflow` (task queue `coach-queue`), activities, worker |
@@ -69,6 +69,38 @@ Env vars (all have localhost defaults, contract §10): `AGENT_BRAIN_PORT=8000`,
 `DATABASE_URL=postgresql://epitomejob:epitomejob-dev@localhost:5432/epitomejob`,
 `TEMPORAL_ADDRESS=localhost:7233`, `TEMPORAL_ENABLED=true`,
 `LANGSMITH_ENABLED=false`.
+
+## /chat request ids and the token vault (Gate 1)
+
+`POST /chat` accepts a client-generated idempotency key: body
+`requestId` or the `X-Request-Id` header (header wins; server
+generates a UUID when absent). The Temporal workflow id is
+`coach-<userId>-<requestId>` — the same id replays/resumes the same
+workflow (a finished result is returned from the durable
+`coach.chat_requests` ledger without touching Temporal), while a new
+id always starts a new workflow even for identical text. Reusing an
+id with different text is a 409. Once Temporal accepts a workflow,
+a later failure returns `pendingWorkflowId` — never an in-process
+fallback, so the coach can never execute twice for one request. The
+ledger keeps rows 7 days (`CHAT_REQUEST_RETENTION_DAYS`).
+
+The token vault (`vault.tokens`) encrypts tokens at rest with Fernet
+under a dedicated, required `TOKEN_VAULT_KEY` — generate one with
+`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+and put it in the root `.env` (see `.env.example`); compose passes the
+same value to both `agent-brain` and `temporal-worker`. Encryption is
+mandatory: with no key (or an invalid key) the vault refuses to
+construct and both services refuse to start — there is no plaintext
+mode and no dev-only plaintext flag. The key is deliberately NOT
+derived from `APP_JWT_SECRET`: agent-brain never receives the JWT
+signing secret (sharing it would let a compromise of this service mint
+JWTs). Vault lookups enforce the owning user in SQL. Both tables are
+created once at startup (`app.db_schema`, also run by the Temporal
+worker entrypoint) — never per operation — and expired/stale rows are
+purged at startup.
+Both tables are created once at startup (`app.db_schema`, also run
+by the Temporal worker entrypoint) — never per operation — and
+expired/stale rows are purged at startup.
 
 ## Test & eval
 

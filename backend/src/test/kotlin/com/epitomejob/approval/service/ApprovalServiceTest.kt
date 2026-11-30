@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.Mock
+import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
@@ -23,8 +25,6 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.mockito.Mock
-import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.http.HttpStatus
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
@@ -32,10 +32,13 @@ import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
 import java.util.Optional
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @ExtendWith(MockitoExtension::class)
 class ApprovalServiceTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
     private val APPROVAL_ID: UUID = UUID.randomUUID()
@@ -63,31 +66,48 @@ class ApprovalServiceTest {
       UsernamePasswordAuthenticationToken(USER_ID.toString(), null, emptyList())
   }
 
-  private fun service(): ApprovalService {
-    return ApprovalService(approvals, notifications, tracker, ObjectMapper())
-  }
+  private fun service(): ApprovalService = ApprovalService(approvals, notifications, tracker, ObjectMapper())
 
-  private fun pendingApproval(): Approval {
-    return Approval(
-      USER_ID, "CREATE_APPLICATION", "{\"jobId\":\"job-1\"}",
-      "token-hash", Instant.now().plusSeconds(3600L)
+  private fun pendingApproval(): Approval =
+    Approval(
+      USER_ID,
+      "CREATE_APPLICATION",
+      "{\"jobId\":\"job-1\"}",
+      "token-hash",
+      Instant.now().plusSeconds(3600L),
     )
-  }
 
-  private fun applyJobApproval(payload: String): Approval {
-    return Approval(
-      USER_ID, "APPLY_JOB", payload,
-      "token-hash", Instant.now().plusSeconds(3600L)
+  private fun markAsAppliedApproval(payload: String): Approval =
+    Approval(
+      USER_ID,
+      "MARK_AS_APPLIED",
+      payload,
+      "token-hash",
+      Instant.now().plusSeconds(3600L),
     )
-  }
 
   private fun appliedDto(): TrackerDto {
-    val job = Job("Senior Software Engineer, Backend (Java)", "Northwind Health Systems",
-      "Reston, VA", "Hybrid", 145000, 175000, true,
-      listOf("Java 21", "Spring Boot", "Kafka"), "Backend APIs.", "Backend",
-      Instant.parse("2026-11-10T09:00:00Z"))
-    val entry = TrackerEntry(userId = USER_ID, jobId = JOB_ID, resumeId = RESUME_ID,
-      status = "APPLIED")
+    val job =
+      Job(
+        "Senior Software Engineer, Backend (Java)",
+        "Northwind Health Systems",
+        "Reston, VA",
+        "Hybrid",
+        145000,
+        175000,
+        true,
+        listOf("Java 21", "Spring Boot", "Kafka"),
+        "Backend APIs.",
+        "Backend",
+        Instant.parse("2026-11-10T09:00:00Z"),
+      )
+    val entry =
+      TrackerEntry(
+        userId = USER_ID,
+        jobId = JOB_ID,
+        resumeId = RESUME_ID,
+        status = "APPLIED",
+      )
     return TrackerDto.from(entry, job)
   }
 
@@ -102,7 +122,7 @@ class ApprovalServiceTest {
     assertEquals("CREATE_APPLICATION", created.action)
     assertTrue(
       created.expiresAt.isAfter(Instant.now().plusSeconds(23 * 3600L)),
-      "approval must expire ~24h after proposal"
+      "approval must expire ~24h after proposal",
     )
     assertTrue(created.expiresAt.isBefore(Instant.now().plusSeconds(25 * 3600L)))
   }
@@ -112,13 +132,14 @@ class ApprovalServiceTest {
     authenticate()
     whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
 
-    service().propose("APPLY_JOB", "{\"jobId\":\"job-1\"}")
+    service().propose("MARK_AS_APPLIED", "{\"jobId\":\"job-1\"}")
 
     verify(notifications).create(
-      eq(USER_ID), eq("APPROVAL_PROPOSED"),
-      eq("Approval proposed: Apply for a job"),
+      eq(USER_ID),
+      eq("APPROVAL_PROPOSED"),
+      eq("Approval proposed: Mark as applied"),
       eq("Review it in your approvals inbox to approve or reject it."),
-      eq("/approvals")
+      eq("/approvals"),
     )
   }
 
@@ -130,8 +151,11 @@ class ApprovalServiceTest {
     service().propose("SOMETHING_ELSE", "{}")
 
     verify(notifications).create(
-      eq(USER_ID), eq("APPROVAL_PROPOSED"),
-      eq("Approval proposed: SOMETHING_ELSE"), any(), any()
+      eq(USER_ID),
+      eq("APPROVAL_PROPOSED"),
+      eq("Approval proposed: SOMETHING_ELSE"),
+      any(),
+      any(),
     )
   }
 
@@ -140,6 +164,7 @@ class ApprovalServiceTest {
     authenticate()
     val approval = pendingApproval()
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(approvals.claimPending(eq(APPROVAL_ID), any(), any())).thenReturn(1)
     whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
 
     val decided = service().decide(APPROVAL_ID, true)
@@ -153,20 +178,23 @@ class ApprovalServiceTest {
     authenticate()
     val approval = pendingApproval()
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(approvals.claimPending(eq(APPROVAL_ID), any(), any())).thenReturn(1)
     whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
 
     assertEquals("REJECTED", service().decide(APPROVAL_ID, false).status)
   }
 
-  // ---- F6: approving APPLY_JOB executes the tracker update server-side ----
+  // ---- F6: approving MARK_AS_APPLIED executes the tracker update server-side ----
 
   @Test
-  fun approveApplyJobExecutesTrackerUpdateWithTrackerId() {
+  fun approveMarkAsAppliedExecutesTrackerUpdateWithTrackerId() {
     authenticate()
-    val approval = applyJobApproval(
-      "{\"jobId\":\"$JOB_ID\",\"resumeId\":\"$RESUME_ID\",\"trackerId\":\"$TRACKER_ID\"}"
-    )
+    val approval =
+      markAsAppliedApproval(
+        "{\"jobId\":\"$JOB_ID\",\"resumeId\":\"$RESUME_ID\",\"trackerId\":\"$TRACKER_ID\"}",
+      )
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(approvals.claimPending(eq(APPROVAL_ID), any(), any())).thenReturn(1)
     whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
     whenever(tracker.markApplied(any(), any(), any())).thenReturn(appliedDto())
 
@@ -177,12 +205,18 @@ class ApprovalServiceTest {
   }
 
   @Test
-  fun approveApplyJobWithoutTrackerIdFallsBackToJobId() {
+  fun approveMarkAsAppliedWithoutTrackerIdFallsBackToJobId() {
     authenticate()
-    val approval = applyJobApproval("{\"jobId\":\"$JOB_ID\",\"resumeId\":\"$RESUME_ID\"}")
+    val approval = markAsAppliedApproval("{\"jobId\":\"$JOB_ID\",\"resumeId\":\"$RESUME_ID\"}")
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(approvals.claimPending(eq(APPROVAL_ID), any(), any())).thenReturn(1)
     whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
-    whenever(tracker.markApplied(any(), any(), any())).thenReturn(appliedDto())
+    // The payload carries no trackerId, so the service calls
+    // markApplied(JOB_ID, RESUME_ID, null). mockito-kotlin's any() does
+    // NOT match null, so stubbing the third argument with any() never
+    // matches the real call and strict stubs throws
+    // PotentialStubbingProblem — isNull() is the matching stub.
+    whenever(tracker.markApplied(eq(JOB_ID), eq(RESUME_ID), isNull())).thenReturn(appliedDto())
 
     val decided = service().decide(APPROVAL_ID, true)
 
@@ -191,16 +225,23 @@ class ApprovalServiceTest {
   }
 
   @Test
-  fun approveApplyJobExecutionFailureLeavesApprovalPending() {
+  fun approveMarkAsAppliedExecutionFailureLeavesApprovalPending() {
     authenticate()
-    val approval = applyJobApproval("{\"jobId\":\"$JOB_ID\"}")
+    val approval = markAsAppliedApproval("{\"jobId\":\"$JOB_ID\"}")
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
-    whenever(tracker.markApplied(any(), any(), any()))
+    whenever(approvals.claimPending(eq(APPROVAL_ID), any(), any())).thenReturn(1)
+    // The payload carries only jobId, so the service calls
+    // markApplied(JOB_ID, null, null). Stubbing with any() for the null
+    // arguments never matches (mockito-kotlin's any() excludes null),
+    // so strict stubs threw PotentialStubbingProblem instead of the
+    // stubbed NOT_FOUND — match the real call with isNull().
+    whenever(tracker.markApplied(eq(JOB_ID), isNull(), isNull()))
       .thenThrow(ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().decide(APPROVAL_ID, true)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().decide(APPROVAL_ID, true)
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
     // The status change is never persisted: the approval stays PENDING and
     // can be approved again once the tracker problem is fixed (retryable).
@@ -208,23 +249,26 @@ class ApprovalServiceTest {
   }
 
   @Test
-  fun approveApplyJobWithMalformedPayloadIs400() {
+  fun approveMarkAsAppliedWithMalformedPayloadIs400() {
     authenticate()
-    val approval = applyJobApproval("{not json")
+    val approval = markAsAppliedApproval("{not json")
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(approvals.claimPending(eq(APPROVAL_ID), any(), any())).thenReturn(1)
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().decide(APPROVAL_ID, true)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().decide(APPROVAL_ID, true)
+      }
     assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
     verify(approvals, never()).save(any())
   }
 
   @Test
-  fun rejectApplyJobExecutesNothing() {
+  fun rejectMarkAsAppliedExecutesNothing() {
     authenticate()
-    val approval = applyJobApproval("{\"jobId\":\"$JOB_ID\"}")
+    val approval = markAsAppliedApproval("{\"jobId\":\"$JOB_ID\"}")
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(approvals.claimPending(eq(APPROVAL_ID), any(), any())).thenReturn(1)
     whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
 
     assertEquals("REJECTED", service().decide(APPROVAL_ID, false).status)
@@ -236,6 +280,7 @@ class ApprovalServiceTest {
     authenticate()
     val approval = pendingApproval()
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    whenever(approvals.claimPending(eq(APPROVAL_ID), any(), any())).thenReturn(1)
     whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
 
     service().decide(APPROVAL_ID, true)
@@ -248,15 +293,20 @@ class ApprovalServiceTest {
   @Test
   fun decidingAnotherUsersApprovalIsNotFound() {
     authenticate()
-    val other = Approval(
-      UUID.randomUUID(), "CREATE_APPLICATION", "{}",
-      "token-hash", Instant.now().plusSeconds(3600L)
-    )
+    val other =
+      Approval(
+        UUID.randomUUID(),
+        "CREATE_APPLICATION",
+        "{}",
+        "token-hash",
+        Instant.now().plusSeconds(3600L),
+      )
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(other))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().decide(APPROVAL_ID, true)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().decide(APPROVAL_ID, true)
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
   }
 
@@ -265,25 +315,91 @@ class ApprovalServiceTest {
     authenticate()
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.empty())
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().decide(APPROVAL_ID, true)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().decide(APPROVAL_ID, true)
+      }
     assertEquals(HttpStatus.NOT_FOUND, ex.statusCode)
   }
 
   @Test
   fun decidingExpiredApprovalIsGone() {
     authenticate()
-    val expired = Approval(
-      USER_ID, "CREATE_APPLICATION", "{}",
-      "token-hash", Instant.now().minusSeconds(60L)
-    )
+    val expired =
+      Approval(
+        USER_ID,
+        "CREATE_APPLICATION",
+        "{}",
+        "token-hash",
+        Instant.now().minusSeconds(60L),
+      )
     whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(expired))
 
-    val ex = assertThrows(ResponseStatusException::class.java) {
-      service().decide(APPROVAL_ID, true)
-    }
+    val ex =
+      assertThrows(ResponseStatusException::class.java) {
+        service().decide(APPROVAL_ID, true)
+      }
     assertEquals(HttpStatus.GONE, ex.statusCode)
+  }
+
+  // ---- Gate 1: concurrent decides claim the transition atomically ----
+
+  @Test
+  fun concurrentApprovesExecuteMarkAsAppliedOnce() {
+    val approval =
+      markAsAppliedApproval(
+        "{\"jobId\":\"$JOB_ID\",\"resumeId\":\"$RESUME_ID\",\"trackerId\":\"$TRACKER_ID\"}",
+      )
+    whenever(approvals.findById(APPROVAL_ID)).thenReturn(Optional.of(approval))
+    // Exactly one caller wins the claim; the other loses it.
+    val claims = AtomicInteger(0)
+    whenever(approvals.claimPending(eq(APPROVAL_ID), any(), any()))
+      .thenAnswer { if (claims.incrementAndGet() == 1) 1 else 0 }
+    whenever(approvals.save(any())).thenAnswer { inv -> inv.getArgument<Approval>(0) }
+    whenever(tracker.markApplied(any(), any(), any())).thenReturn(appliedDto())
+
+    val service = service()
+    val pool = Executors.newFixedThreadPool(2)
+    val start = CountDownLatch(1)
+    val futures =
+      (1..2).map {
+        pool.submit<Approval> {
+          authenticate() // SecurityContextHolder is thread-local: each thread authenticates
+          try {
+            start.await()
+            service.decide(APPROVAL_ID, true)
+          } finally {
+            SecurityContextHolder.clearContext()
+          }
+        }
+      }
+    start.countDown()
+    val results = futures.map { it.get(10, TimeUnit.SECONDS) }
+    pool.shutdown()
+
+    assertTrue(results.all { it.status == "APPROVED" }, "both callers see the decided record")
+    verify(tracker, times(1)).markApplied(eq(JOB_ID), eq(RESUME_ID), eq(TRACKER_ID))
+    verify(approvals, times(1)).save(any())
+  }
+
+  @Test
+  fun loserOfClaimRaceReturnsDecidedWithoutExecuting() {
+    authenticate()
+    val pending = markAsAppliedApproval("{\"jobId\":\"$JOB_ID\"}")
+    val decided =
+      markAsAppliedApproval("{\"jobId\":\"$JOB_ID\"}").apply {
+        status = "APPROVED"
+        decidedAt = Instant.now()
+      }
+    whenever(approvals.findById(APPROVAL_ID))
+      .thenReturn(Optional.of(pending), Optional.of(decided))
+    whenever(approvals.claimPending(eq(APPROVAL_ID), any(), any())).thenReturn(0)
+
+    val result = service().decide(APPROVAL_ID, true)
+
+    assertEquals("APPROVED", result.status)
+    verify(tracker, never()).markApplied(any(), any(), any())
+    verify(approvals, never()).save(any())
   }
 
   @Test

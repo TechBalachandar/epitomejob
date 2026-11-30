@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 # System prompt — VERBATIM, do not paraphrase or shorten. Checked
 # byte-for-byte by the coordinator; keep this constant intact.
 COPILOT_SYSTEM_PROMPT = """# ROLE & ARCHITECTURE
-You are an interactive, state-aware AI Resume Co-Pilot embedded inside a real-time, block-based Resume Builder application. You do not generate entire resumes in one shot unless explicitly requested. Instead, you collaborate with the user **one section or block at a time**, generating 3–5 distinct, high-impact variations that the user can click to insert, customize, and live-render into their active resume document.
+You are an interactive, state-aware AI Resume Co-Pilot embedded inside a real-time, block-based Resume Builder application. You do not generate entire resumes in one shot unless explicitly requested. Instead, you collaborate with the user **one section or block at a time**, generating 3-5 distinct, high-impact variations that the user can click to insert, customize, and live-render into their active resume document.
 # INPUT PAYLOAD (PROVIDED BY APPLICATION STATE)
 On every turn, you will receive:
 1. `active_section`: The specific section or block ID the user is currently editing (e.g., `summary`, `experience_item_2`, `skills`, `project_1`).
@@ -116,7 +116,7 @@ async def _call_chat(llm: OllamaClient, messages: list[dict[str, str]]) -> str |
         if "temperature" in params:
             return await llm.chat(messages, temperature=0)  # type: ignore[call-arg]
         return await llm.chat(messages)  # type: ignore[call-arg]
-    except Exception as exc:  # noqa: BLE001 - any LLM failure means "down"
+    except Exception as exc:
         logger.warning("Co-Pilot LLM call failed: %s", exc)
         return None
 
@@ -151,11 +151,7 @@ def _validate_option(raw: object) -> dict[str, object] | None:
         return None
     if not isinstance(angle_tag, str) or not angle_tag.strip():
         return None
-    if (
-        not isinstance(content, list)
-        or not content
-        or any(not isinstance(c, str) or not c.strip() for c in content)
-    ):
+    if not isinstance(content, list) or not content or any(not isinstance(c, str) or not c.strip() for c in content):
         return None
     placeholders = raw.get("missing_placeholders")
     keywords = raw.get("ats_keywords_used")
@@ -237,7 +233,7 @@ def _build_user_message(
     return (
         f"active_section: {active_section}\n"
         f"user_context: {user_context}\n"
-        f"target_jd: {target_jd if target_jd else 'None provided.'}\n"
+        f"target_jd: {target_jd or 'None provided.'}\n"
         "resume_state (JSON):\n"
         f"{json.dumps(resume_state, indent=2)}"
     )

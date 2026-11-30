@@ -3,22 +3,21 @@ package com.epitomejob.common.filter
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.junit.jupiter.MockitoExtension
 import org.slf4j.MDC
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 
 @ExtendWith(MockitoExtension::class)
 class TraceIdFilterTest {
-
   private val filter = TraceIdFilter()
 
   @Test
@@ -50,9 +49,9 @@ class TraceIdFilterTest {
     assertNotNull(generated)
     assertTrue(
       generated!!.matches(
-        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}".toRegex()
+        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}".toRegex(),
       ),
-      "generated id must be a UUID, was: $generated"
+      "generated id must be a UUID, was: $generated",
     )
     assertNull(MDC.get("traceId"))
   }

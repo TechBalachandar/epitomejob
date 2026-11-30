@@ -11,7 +11,7 @@
 // anything is hardcoded.
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQueries } from "@tanstack/react-query";
 import {
@@ -128,7 +128,10 @@ function HomePageContent() {
   const { data: jobPage } = useJobs({ sponsorsH1b: true, size: 100 });
   const { data: documents } = useBuilderDocuments();
 
-  const jobs = jobPage?.content ?? [];
+  // Memoized so the identity is stable across renders: the plan and
+  // new-jobs memos below depend on it, and a fresh array every render
+  // would defeat their memoization.
+  const jobs = useMemo(() => jobPage?.content ?? [], [jobPage]);
   const clock = clockStatus(profile?.h1bClockStartDate ?? null);
   const plan = useMemo(
     () =>
@@ -142,10 +145,9 @@ function HomePageContent() {
   );
 
   // Daily check-in / streak: recorded in localStorage on this device.
-  const [checkins, setCheckins] = useState<string[]>([]);
-  useEffect(() => {
-    setCheckins(loadCheckinDates());
-  }, []);
+  // Loaded as the initial state (the loader is SSR-safe: it returns []
+  // with no window), so the streak is correct on the first render.
+  const [checkins, setCheckins] = useState<string[]>(() => loadCheckinDates());
   const streak = computeStreak(checkins);
   const didCheckIn = checkedInToday(checkins);
   function handleCheckin() {
@@ -154,10 +156,9 @@ function HomePageContent() {
 
   // New sponsor jobs today: posted today, sponsor H-1B, profile match,
   // not yet seen. Marking them seen keeps tomorrow's list genuinely new.
-  const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    setSeenIds(loadSeenJobIds());
-  }, []);
+  // Loaded as the initial state (the loader is SSR-safe: it returns an
+  // empty set with no window).
+  const [seenIds, setSeenIds] = useState<Set<string>>(() => loadSeenJobIds());
   const newJobs = useMemo(
     () => newSponsorJobsToday(jobs, matches ?? [], profile, seenIds),
     [jobs, matches, profile, seenIds],

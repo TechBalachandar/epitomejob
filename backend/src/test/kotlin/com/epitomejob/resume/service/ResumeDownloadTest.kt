@@ -11,8 +11,8 @@ import org.mockito.Mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
-import org.mockito.kotlin.any
 import org.mockito.junit.jupiter.MockitoExtension
+import org.mockito.kotlin.any
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.server.ResponseStatusException
@@ -25,7 +25,6 @@ import java.util.UUID
  */
 @ExtendWith(MockitoExtension::class)
 class ResumeDownloadTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
     private val OTHER_ID: UUID = UUID.randomUUID()

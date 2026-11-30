@@ -4,8 +4,12 @@ import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.security.Keys
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletResponse
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.core.context.SecurityContextHolder
@@ -13,13 +17,8 @@ import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.util.Date
 import java.util.UUID
-import org.assertj.core.api.Assertions.assertThat
-import org.mockito.Mockito.mock
-import org.mockito.Mockito.never
-import org.mockito.Mockito.verify
 
 class JwtAuthFilterTest {
-
   companion object {
     private const val SECRET: String = "test-only-secret-change-me-0123456789abcdef0123456789abcdef"
     private val USER_ID: UUID = UUID.randomUUID()
@@ -33,9 +32,7 @@ class JwtAuthFilterTest {
     filter = JwtAuthFilter(JwtTokenService(SECRET))
   }
 
-  private fun validToken(): String {
-    return "Bearer " + JwtTokenServiceTestHelper().mint(USER_ID, SECRET)
-  }
+  private fun validToken(): String = "Bearer " + JwtTokenServiceTestHelper().mint(USER_ID, SECRET)
 
   @Test
   fun validBearerReachesTheChain() {
@@ -94,15 +91,17 @@ class JwtAuthFilterTest {
 
   /** Small helper so this test does not duplicate the JJWT minting code. */
   class JwtTokenServiceTestHelper {
-    fun mint(userId: UUID, secret: String): String {
-      return Jwts.builder()
+    fun mint(
+      userId: UUID,
+      secret: String,
+    ): String =
+      Jwts
+        .builder()
         .subject(userId.toString())
         .issuedAt(Date())
         .expiration(Date.from(Instant.now().plusSeconds(900)))
         .signWith(
-          Keys.hmacShaKeyFor(secret.toByteArray(StandardCharsets.UTF_8))
-        )
-        .compact()
-    }
+          Keys.hmacShaKeyFor(secret.toByteArray(StandardCharsets.UTF_8)),
+        ).compact()
   }
 }

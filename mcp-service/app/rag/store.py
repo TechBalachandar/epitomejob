@@ -1,5 +1,7 @@
 # Phase 5B (MCP split): DELIBERATE DUPLICATE of agent-brain's app/rag/store.py.
-# agent-brain still needs the store for /rag/index, /rag/query and /chat; ask_docs needs query_hybrid only (replace_document is unused here but kept verbatim to avoid divergence).
+# agent-brain still needs the store for /rag/index, /rag/query and /chat;
+# ask_docs needs query_hybrid only (replace_document is unused here but
+# kept verbatim to avoid divergence).
 # Kept verbatim so behaviour is identical on both sides of the split.
 # There is intentionally no shared package: fix a bug here AND in
 # agent-brain's copy until a shared-helper decision is revisited.
@@ -22,7 +24,9 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any, cast
 
 import psycopg
 
@@ -77,9 +81,11 @@ class RagStore:
         self.database_url = database_url
         self._connection_factory = connection_factory
 
-    def _connect(self) -> object:
+    def _connect(self) -> psycopg.Connection[Any]:
         if self._connection_factory is not None:
-            factory = self._connection_factory  # type: ignore[operator]
+            # Test fakes return a connection-like object; the cast is
+            # erased at runtime and keeps the real psycopg return type.
+            factory = cast(Callable[[], psycopg.Connection[Any]], self._connection_factory)
             return factory()
         return psycopg.connect(self.database_url)
 
@@ -105,7 +111,7 @@ class RagStore:
                     "DELETE FROM rag.documents WHERE owner_type = %s AND owner_id = %s",
                     (owner_type, owner_id),
                 )
-                for (chunk_index, text), embedding in zip(chunks, embeddings):
+                for (chunk_index, text), embedding in zip(chunks, embeddings, strict=True):
                     cur.execute(
                         """
                         INSERT INTO rag.documents
@@ -129,9 +135,7 @@ class RagStore:
             _close(conn)
         return len(chunks)
 
-    def query_hybrid(
-        self, query_text: str, query_embedding: list[float], top_k: int = 5
-    ) -> list[RagChunk]:
+    def query_hybrid(self, query_text: str, query_embedding: list[float], top_k: int = 5) -> list[RagChunk]:
         """Hybrid retrieval: vector list + lexical list, fused with RRF (§5)."""
         limit = 2 * top_k
         conn = self._connect()
@@ -167,9 +171,7 @@ class RagStore:
         by_key: dict[str, str] = {}
         for row in vector_rows + lexical_rows:
             by_key[key(row)] = str(row[3])
-        fused = fuse_rrf(
-            [[key(r) for r in vector_rows], [key(r) for r in lexical_rows]], k=RRF_K
-        )
+        fused = fuse_rrf([[key(r) for r in vector_rows], [key(r) for r in lexical_rows]], k=RRF_K)
         out: list[RagChunk] = []
         for chunk_key, score in fused[:top_k]:
             owner_type, rest = chunk_key.split(":", 1)
@@ -195,5 +197,5 @@ def _close(conn: object) -> None:
     if callable(close):
         try:
             close()
-        except Exception:  # noqa: BLE001 - close must never mask the real result
+        except Exception:  # close must never mask the real result
             logger.debug("closing RAG connection failed", exc_info=True)

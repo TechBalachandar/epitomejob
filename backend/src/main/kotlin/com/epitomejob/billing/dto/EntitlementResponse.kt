@@ -8,19 +8,18 @@ import java.time.Instant
 data class EntitlementResponse(
   val planCode: String?,
   val status: String,
-  val expiresAt: Instant?
+  val expiresAt: Instant?,
 ) {
-
   companion object {
     @JvmStatic
-    fun from(entitlement: Entitlement): EntitlementResponse {
-      return EntitlementResponse(entitlement.planCode, entitlement.status,
-        entitlement.expiresAt)
-    }
+    fun from(entitlement: Entitlement): EntitlementResponse =
+      EntitlementResponse(
+        entitlement.planCode,
+        entitlement.status,
+        entitlement.expiresAt,
+      )
 
     @JvmStatic
-    fun none(): EntitlementResponse {
-      return EntitlementResponse(null, AppConstants.Billing.ENTITLEMENT_STATUS_NONE, null)
-    }
+    fun none(): EntitlementResponse = EntitlementResponse(null, AppConstants.Billing.ENTITLEMENT_STATUS_NONE, null)
   }
 }

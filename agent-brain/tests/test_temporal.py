@@ -17,10 +17,14 @@ from app.temporal.workflows import COACH_ACTIVITY_RETRY
 
 
 class FakeVault:
-    def __init__(self, token: str | None) -> None:
+    def __init__(self, token: str | None, owner: str = "user-1") -> None:
         self._token = token
+        self._owner = owner
 
-    def get(self, vault_id: str) -> str | None:
+    def get(self, vault_id: str, expected_user_id: str) -> str | None:
+        # Mirrors the real vault: a wrong-user lookup returns nothing.
+        if expected_user_id != self._owner:
+            return None
         return self._token
 
 
@@ -41,7 +45,7 @@ def test_missing_vault_entry_is_non_retryable(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(activities, "get_vault", lambda: FakeVault(None))
 
     with pytest.raises(ApplicationError) as excinfo:
-        activities._resolve_token("vault-missing")
+        activities._resolve_token("vault-missing", "user-1")
 
     assert excinfo.value.type == "TokenVaultExpired"
     assert excinfo.value.non_retryable is True
@@ -50,4 +54,16 @@ def test_missing_vault_entry_is_non_retryable(monkeypatch: pytest.MonkeyPatch) -
 def test_present_vault_entry_resolves(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(activities, "get_vault", lambda: FakeVault("tok-123"))
 
-    assert activities._resolve_token("vault-ok") == "tok-123"
+    assert activities._resolve_token("vault-ok", "user-1") == "tok-123"
+
+
+def test_wrong_user_vault_entry_is_non_retryable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gate 1, P1: a vault entry owned by another user must not resolve —
+    the worker never sees a token it was not given for this user."""
+    monkeypatch.setattr(activities, "get_vault", lambda: FakeVault("tok-123"))
+
+    with pytest.raises(ApplicationError) as excinfo:
+        activities._resolve_token("vault-ok", "user-2")
+
+    assert excinfo.value.type == "TokenVaultExpired"
+    assert excinfo.value.non_retryable is True

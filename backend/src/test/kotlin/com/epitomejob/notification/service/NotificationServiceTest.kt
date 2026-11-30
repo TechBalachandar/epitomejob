@@ -12,15 +12,15 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.Mock
+import org.mockito.Mockito.lenient
+import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.mockito.Mock
-import org.mockito.Mockito.lenient
-import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
@@ -36,7 +36,6 @@ import java.util.UUID
 
 @ExtendWith(MockitoExtension::class)
 class NotificationServiceTest {
-
   companion object {
     private val USER_ID = UUID.randomUUID()
   }
@@ -54,16 +53,16 @@ class NotificationServiceTest {
 
   private fun authenticate() {
     SecurityContextHolder.getContext().setAuthentication(
-      UsernamePasswordAuthenticationToken(USER_ID.toString(), null, listOf()))
+      UsernamePasswordAuthenticationToken(USER_ID.toString(), null, listOf()),
+    )
   }
 
-  private fun service(): NotificationService {
-    return NotificationService(notifications, profiles)
-  }
+  private fun service(): NotificationService = NotificationService(notifications, profiles)
 
-  private fun notification(type: String, title: String): Notification {
-    return Notification(USER_ID, type, title, "body", "/tracker")
-  }
+  private fun notification(
+    type: String,
+    title: String,
+  ): Notification = Notification(USER_ID, type, title, "body", "/tracker")
 
   /** No profile at all → no derived warning. */
   private fun noProfile() {
@@ -79,7 +78,7 @@ class NotificationServiceTest {
 
   private fun storedPage(): List<Notification> {
     val unread = notification("TRACKER_CHANGED", "Application updated")
-    val read = notification("APPROVAL_PROPOSED", "Approval proposed: Apply for a job")
+    val read = notification("APPROVAL_PROPOSED", "Approval proposed: Mark as applied")
     read.isRead = true
     return listOf(unread, read)
   }
@@ -89,9 +88,14 @@ class NotificationServiceTest {
     authenticate()
     whenever(notifications.save(any())).thenAnswer { inv -> inv.getArgument<Notification>(0) }
 
-    val created = service().create(USER_ID, "APPROVAL_PROPOSED",
-      "Approval proposed: Apply for a job",
-      "Review it in your approvals inbox to approve or reject it.", "/approvals")
+    val created =
+      service().create(
+        USER_ID,
+        "APPROVAL_PROPOSED",
+        "Approval proposed: Mark as applied",
+        "Review it in your approvals inbox to approve or reject it.",
+        "/approvals",
+      )
 
     assertEquals(USER_ID, created.userId)
     assertEquals("APPROVAL_PROPOSED", created.type)
@@ -154,8 +158,11 @@ class NotificationServiceTest {
     assertEquals("clock-14", warning.id)
     assertEquals("CLOCK_WARNING", warning.type)
     assertEquals("H-1B clock: 14 days left", warning.title)
-    assertEquals("Your 60-day grace period ends on "
-      + LocalDate.now(ZoneOffset.UTC).plusDays(14) + ".", warning.body)
+    assertEquals(
+      "Your 60-day grace period ends on " +
+        LocalDate.now(ZoneOffset.UTC).plusDays(14) + ".",
+      warning.body,
+    )
     assertEquals("/profile", warning.link)
     assertFalse(warning.isRead)
     assertTrue(warning.derived)
@@ -196,8 +203,11 @@ class NotificationServiceTest {
     val warning = service().listMine(0, 20).content[0]
     assertEquals("clock-0", warning.id)
     assertEquals("H-1B clock: last day", warning.title)
-    assertEquals("Your 60-day grace period ends today ("
-      + LocalDate.now(ZoneOffset.UTC) + ").", warning.body)
+    assertEquals(
+      "Your 60-day grace period ends today (" +
+        LocalDate.now(ZoneOffset.UTC) + ").",
+      warning.body,
+    )
   }
 
   @Test
@@ -210,8 +220,11 @@ class NotificationServiceTest {
     val warning = service().listMine(0, 20).content[0]
     assertEquals("clock-expired", warning.id)
     assertEquals("H-1B grace period ended", warning.title)
-    assertEquals("Your 60-day grace period ended on "
-      + LocalDate.now(ZoneOffset.UTC).minusDays(1) + ".", warning.body)
+    assertEquals(
+      "Your 60-day grace period ended on " +
+        LocalDate.now(ZoneOffset.UTC).minusDays(1) + ".",
+      warning.body,
+    )
   }
 
   @Test
@@ -276,8 +289,14 @@ class NotificationServiceTest {
   @Test
   fun markReadAnotherUsersIdIs404() {
     authenticate()
-    val other = Notification(UUID.randomUUID(),
-      "TRACKER_CHANGED", "Application updated", "body", "/tracker")
+    val other =
+      Notification(
+        UUID.randomUUID(),
+        "TRACKER_CHANGED",
+        "Application updated",
+        "body",
+        "/tracker",
+      )
     whenever(notifications.findById(other.id)).thenReturn(Optional.of(other))
 
     val ex = assertThrows(ResponseStatusException::class.java) { service().markRead(other.id) }
@@ -298,7 +317,7 @@ class NotificationServiceTest {
   fun markAllReadCountsAndMarksOnlyStoredRows() {
     authenticate()
     val first = notification("TRACKER_CHANGED", "Application updated")
-    val second = notification("APPROVAL_PROPOSED", "Approval proposed: Apply for a job")
+    val second = notification("APPROVAL_PROPOSED", "Approval proposed: Mark as applied")
     whenever(notifications.findByUserIdAndIsReadFalse(USER_ID))
       .thenReturn(listOf(first, second))
 

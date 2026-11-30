@@ -21,15 +21,18 @@ import org.springframework.stereotype.Service
  * subject convention `SecurityUtil.currentUserId()` relies on.
  */
 @Service
-class AppUserDetailsService(private val users: UserRepository) : UserDetailsService {
-
+class AppUserDetailsService(
+  private val users: UserRepository,
+) : UserDetailsService {
   override fun loadUserByUsername(email: String): UserDetails {
-    val user: User = users.findByEmail(email)
-      .orElseThrow { UsernameNotFoundException("User not found: $email") }
+    val user: User =
+      users
+        .findByEmail(email)
+        .orElseThrow { UsernameNotFoundException("User not found: $email") }
     return org.springframework.security.core.userdetails.User(
       user.id.toString(),
       user.passwordHash ?: "",
-      listOf(SimpleGrantedAuthority(AppConstants.Security.ROLE_PREFIX + user.role.name))
+      listOf(SimpleGrantedAuthority(AppConstants.Security.ROLE_PREFIX + user.role.name)),
     )
   }
 }

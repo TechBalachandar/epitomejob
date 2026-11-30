@@ -16,20 +16,15 @@ import org.springframework.context.annotation.Configuration
  */
 @Configuration
 class JobProviderConfig {
-
   @Bean
   @ConditionalOnProperty(
     name = ["epitomejob.jobs.provider"],
     havingValue = "seed",
-    matchIfMissing = true
+    matchIfMissing = true,
   )
-  fun seedJobProvider(jobs: JobRepository): JobProvider {
-    return SeedJobProvider(jobs)
-  }
+  fun seedJobProvider(jobs: JobRepository): JobProvider = SeedJobProvider(jobs)
 
   @Bean
   @ConditionalOnProperty(name = ["epitomejob.jobs.provider"], havingValue = "adzuna")
-  fun adzunaJobProvider(): JobProvider {
-    return AdzunaJobProvider()
-  }
+  fun adzunaJobProvider(): JobProvider = AdzunaJobProvider()
 }

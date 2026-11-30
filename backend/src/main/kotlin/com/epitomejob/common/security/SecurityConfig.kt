@@ -14,29 +14,33 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /** Stateless JWT security. No sessions, no CSRF (nothing cookie-based). */
 @Configuration
 class SecurityConfig {
+  @Bean
+  fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder(AppConstants.Security.BCRYPT_COST)
 
   @Bean
-  fun passwordEncoder(): PasswordEncoder {
-    return BCryptPasswordEncoder(AppConstants.Security.BCRYPT_COST)
-  }
-
-  @Bean
-  fun filterChain(http: HttpSecurity, jwtFilter: JwtAuthFilter): SecurityFilterChain {
-    return http
+  fun filterChain(
+    http: HttpSecurity,
+    jwtFilter: JwtAuthFilter,
+  ): SecurityFilterChain =
+    http
       .csrf { it.disable() }
       .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
       .authorizeHttpRequests { a ->
         a
           .requestMatchers(
-            "/auth/**", "/actuator/health",
-            "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
+            "/auth/**",
+            "/actuator/health",
+            "/v3/api-docs/**",
+            "/swagger-ui/**",
+            "/swagger-ui.html",
           ).permitAll()
           // Stripe posts the webhook with no JWT — signature is verified in the handler.
-          .requestMatchers(HttpMethod.POST, "/billing/webhook").permitAll()
-          .requestMatchers("/admin/**").hasRole("ADMIN")
-          .anyRequest().authenticated()
-      }
-      .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter::class.java)
+          .requestMatchers(HttpMethod.POST, "/billing/webhook")
+          .permitAll()
+          .requestMatchers("/admin/**")
+          .hasRole("ADMIN")
+          .anyRequest()
+          .authenticated()
+      }.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter::class.java)
       .build()
-  }
 }

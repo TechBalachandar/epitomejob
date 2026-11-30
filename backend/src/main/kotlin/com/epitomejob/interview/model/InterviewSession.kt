@@ -13,11 +13,9 @@ import java.util.UUID
 class InterviewSession(
   @Column(nullable = false)
   var userId: UUID = UUID.randomUUID(),
-
   @Column(nullable = false)
-  var jobId: UUID = UUID.randomUUID()
+  var jobId: UUID = UUID.randomUUID(),
 ) {
-
   @Id
   var id: UUID = UUID.randomUUID()
 

@@ -31,9 +31,7 @@ class FakeQuesterLLM:
         self.replies = list(replies)
         self.calls: list[tuple[list[dict[str, str]], float | None]] = []
 
-    async def chat(
-        self, messages: list[dict[str, str]], temperature: float | None = None
-    ) -> str | None:
+    async def chat(self, messages: list[dict[str, str]], temperature: float | None = None) -> str | None:
         self.calls.append((messages, temperature))
         if self.replies:
             return self.replies.pop(0)
@@ -165,6 +163,7 @@ MISLEADING_EXPLANATION = json.dumps(
 
 # -- generate-tests: happy paths --------------------------------------------
 
+
 def test_generate_tests_happy_path(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     llm = FakeQuesterLLM([GOOD_PYTEST])
     _patch_auth_and_llm(monkeypatch, llm)
@@ -229,6 +228,7 @@ def test_generate_tests_warns_when_no_endpoint_list(monkeypatch) -> None:  # typ
 
 # -- generate-tests: the guards ---------------------------------------------
 
+
 def test_generate_tests_rejects_unknown_endpoint(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     llm = FakeQuesterLLM([BAD_ENDPOINT_PYTEST])
     _patch_auth_and_llm(monkeypatch, llm)
@@ -274,9 +274,7 @@ def test_generate_tests_rejects_unparseable_js(monkeypatch) -> None:  # type: ig
 
 
 def test_generate_tests_rejects_path_traversal(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    llm = FakeQuesterLLM(
-        [json.dumps({"tests": [{"path": "../evil.py", "content": "x = 1\n"}]})]
-    )
+    llm = FakeQuesterLLM([json.dumps({"tests": [{"path": "../evil.py", "content": "x = 1\n"}]})])
     _patch_auth_and_llm(monkeypatch, llm)
     resp = _client().post(
         "/quester/generate-tests",
@@ -340,25 +338,28 @@ def test_generate_tests_schema_validation() -> None:
 TRIAGE_CASES = [
     (
         "port-conflict",
-        "FAILED tests/test_x.py::test_y\n"
-        "Error response from daemon: driver failed programming external connectivity: "
-        "Bind for 0.0.0.0:9000 failed: port is already allocated",
+        (
+            "FAILED tests/test_x.py::test_y\n"
+            "Error response from daemon: driver failed programming external connectivity: "
+            "Bind for 0.0.0.0:9000 failed: port is already allocated"
+        ),
         "environment",
         "port-conflict",
         "lsof",
     ),
     (
         "testcontainers-api-version",
-        "GateJourneyIT: java.lang.IllegalStateException: Testcontainers version "
-        "1.21.3 is not compatible with Docker Engine API version 29: client version too old",
+        (
+            "GateJourneyIT: java.lang.IllegalStateException: Testcontainers version "
+            "1.21.3 is not compatible with Docker Engine API version 29: client version too old"
+        ),
         "environment",
         "testcontainers-api-version",
         "Testcontainers version",
     ),
     (
         "ollama-down",
-        "httpx.ConnectError: [Errno 111] Connection refused (localhost:11434) "
-        "while calling Ollama /api/chat",
+        ("httpx.ConnectError: [Errno 111] Connection refused (localhost:11434) while calling Ollama /api/chat"),
         "environment",
         "ollama-down",
         "ollama serve",
@@ -372,8 +373,10 @@ TRIAGE_CASES = [
     ),
     (
         "assertion-failure",
-        "FAILED tests/test_matching.py::test_score\n"
-        "AssertionError: assert 0.42 == 0.82\n  +  where 0.42 = match['score']",
+        (
+            "FAILED tests/test_matching.py::test_score\n"
+            "AssertionError: assert 0.42 == 0.82\n  +  where 0.42 = match['score']"
+        ),
         "regression",
         "assertion-failure",
         "most recent commit",
@@ -382,7 +385,8 @@ TRIAGE_CASES = [
 
 
 @pytest.mark.parametrize(
-    "case_id,failure_text,verdict,sig,do_first_snippet", TRIAGE_CASES,
+    "case_id,failure_text,verdict,sig,do_first_snippet",
+    TRIAGE_CASES,
     ids=[c[0] for c in TRIAGE_CASES],
 )
 async def test_analyze_failure_deterministic_signatures(
@@ -404,7 +408,11 @@ async def test_analyze_failure_deterministic_signatures(
 
 async def test_analyze_failure_no_signature_defaults_to_regression() -> None:
     llm = FakeQuesterLLM(
-        [json.dumps({"likely_cause": "the seed data was stale", "what_to_do_first": "re-seed the test database and re-run"})]
+        [
+            json.dumps(
+                {"likely_cause": "the seed data was stale", "what_to_do_first": "re-seed the test database and re-run"}
+            )
+        ]
     )
     result = await analyze_failure(
         llm, AnalyzeFailureRequest(failure_text="test_checkout exited with code 1, no other detail")
@@ -420,9 +428,7 @@ async def test_analyze_failure_llm_down_uses_deterministic_defaults() -> None:
     llm = FakeQuesterLLM([None])
     result = await analyze_failure(
         llm,
-        AnalyzeFailureRequest(
-            failure_text="Bind for 0.0.0.0:5432 failed: port is already allocated"
-        ),
+        AnalyzeFailureRequest(failure_text="Bind for 0.0.0.0:5432 failed: port is already allocated"),
     )
     assert result.verdict == "environment"
     assert result.matched_signature == "port-conflict"
@@ -441,27 +447,28 @@ def test_analyze_failure_endpoint_shape(monkeypatch) -> None:  # type: ignore[no
     assert resp.status_code == 200
     body = resp.json()
     assert set(body) == {
-        "verdict", "failing_step", "likely_cause",
-        "what_to_do_first", "deterministic", "matched_signature",
+        "verdict",
+        "failing_step",
+        "likely_cause",
+        "what_to_do_first",
+        "deterministic",
+        "matched_signature",
     }
     assert body["verdict"] == "environment"
 
 
 def test_analyze_failure_requires_bearer() -> None:
-    resp = _client().post(
-        "/quester/analyze-failure", json={"failure_text": "boom"}
-    )
+    resp = _client().post("/quester/analyze-failure", json={"failure_text": "boom"})
     assert resp.status_code == 401
 
 
 def test_analyze_failure_schema_validation() -> None:
-    resp = _client().post(
-        "/quester/analyze-failure", json={"failure_text": ""}, headers=AUTH
-    )
+    resp = _client().post("/quester/analyze-failure", json={"failure_text": ""}, headers=AUTH)
     assert resp.status_code == 422
 
 
 # -- validation helpers (unit level) ----------------------------------------
+
 
 def test_validate_python_good_and_bad() -> None:
     problems, _ = v.validate_generated("tests/test_x.py", "def test_a():\n    assert True\n")
@@ -485,13 +492,13 @@ def test_validate_typescript_structural() -> None:
     problems, notes = v.validate_generated("web/e2e/a.spec.ts", good)
     assert problems == []
     assert any("structural check only" in n for n in notes)
-    problems, _ = v.validate_generated("web/e2e/a.spec.ts", "test(\"x\", async () => {\n")
+    problems, _ = v.validate_generated("web/e2e/a.spec.ts", 'test("x", async () => {\n')
     assert problems  # unbalanced brace
 
 
 def test_endpoint_extraction_and_template_matching() -> None:
     content = (
-        'import httpx\n'
+        "import httpx\n"
         'httpx.get(f"{BASE_URL}/jobs")\n'
         'httpx.get("http://localhost:8080/resumes/abc-123")\n'
         'page.goto("/dashboard")\n'  # navigation, not an API call: not extracted

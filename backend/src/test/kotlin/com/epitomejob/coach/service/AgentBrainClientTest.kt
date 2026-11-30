@@ -21,7 +21,6 @@ import java.util.concurrent.atomic.AtomicReference
  * over real HTTP. The JDK HttpServer binds an ephemeral port per test.
  */
 class AgentBrainClientTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
     private const val AGENT_BODY =
@@ -35,9 +34,10 @@ class AgentBrainClientTest {
   fun setUp() {
     server = HttpServer.create(InetSocketAddress(0), 0)
     val port = server.address.port
-    client = AgentBrainClient(
-      RestClient.builder().baseUrl("http://localhost:$port").build()
-    )
+    client =
+      AgentBrainClient(
+        RestClient.builder().baseUrl("http://localhost:$port").build(),
+      )
     server.start()
   }
 
@@ -46,8 +46,16 @@ class AgentBrainClientTest {
     server.stop(0)
   }
 
-  private fun respond(status: Int, body: String) {
+  private fun respond(
+    status: Int,
+    body: String,
+  ) {
     server.createContext("/chat") { exchange ->
+      // Drain the request body first: JDK HttpServer RSTs the connection
+      // if an exchange closes with an unread request body, and the client
+      // then fails with "Connection reset" while reading the response.
+      // A real agent-brain (FastAPI) consumes the body, so the stub must too.
+      exchange.requestBody.readAllBytes()
       val bytes = body.toByteArray(StandardCharsets.UTF_8)
       exchange.responseHeaders.set("Content-Type", "application/json")
       exchange.sendResponseHeaders(status, bytes.size.toLong())
@@ -78,11 +86,11 @@ class AgentBrainClientTest {
     assertEquals("Bearer <redacted>", seenAuth.get())
     assertTrue(
       seenBody.get().contains("\"message\":\"find me a job\""),
-      "outbound body must carry the message, was: " + seenBody.get()
+      "outbound body must carry the message, was: " + seenBody.get(),
     )
     assertTrue(
       seenBody.get().contains("\"userId\":\"$USER_ID\""),
-      "outbound body must carry the authenticated user id, was: " + seenBody.get()
+      "outbound body must carry the authenticated user id, was: " + seenBody.get(),
     )
   }
 
@@ -109,9 +117,10 @@ class AgentBrainClientTest {
   @Test
   fun chatWhenAgentBrainUnreachableThrowsAgentUnavailable() {
     // Port 1 never listens: connection refused → 502 mapping (via the exception).
-    val deadClient = AgentBrainClient(
-      RestClient.builder().baseUrl("http://localhost:1").build()
-    )
+    val deadClient =
+      AgentBrainClient(
+        RestClient.builder().baseUrl("http://localhost:1").build(),
+      )
 
     assertThrows(AgentUnavailableException::class.java) {
       deadClient.chat("hi", USER_ID, "Bearer <redacted>")

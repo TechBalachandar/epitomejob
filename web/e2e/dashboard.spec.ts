@@ -160,7 +160,7 @@ async function stubDashboard(page: Page, profile: Record<string, unknown>) {
         {
           id: "appr-1",
           userId: "user-1",
-          action: "APPLY_JOB",
+          action: "MARK_AS_APPLIED",
           payload: JSON.stringify({ jobId: "job-2" }),
           status: "PENDING",
           expiresAt: isoDaysAgo(-1),
@@ -169,7 +169,7 @@ async function stubDashboard(page: Page, profile: Record<string, unknown>) {
         {
           id: "appr-2",
           userId: "user-1",
-          action: "APPLY_JOB",
+          action: "MARK_AS_APPLIED",
           payload: JSON.stringify({ jobId: "job-1" }),
           status: "PENDING",
           expiresAt: isoDaysAgo(-1),

@@ -33,7 +33,6 @@ import java.util.UUID
 @WebMvcTest(ProfileController::class)
 @Import(SecurityConfig::class)
 class ProfileControllerTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
   }
@@ -54,21 +53,35 @@ class ProfileControllerTest {
     whenever(jwt.parse("test-token")).thenReturn(claims)
   }
 
-  private fun response(): ProfileResponse {
-    return ProfileResponse(
-      UUID.randomUUID(), USER_ID, "Test User", "Java Developer", null,
-      "Reston, VA", "REMOTE", null, null, "USD", "PRIVATE",
-      listOf("Java", "Spring Boot"), LocalDate.of(2026, 10, 15), 60,
-      Instant.now(), Instant.now(), null, null
+  private fun response(): ProfileResponse =
+    ProfileResponse(
+      UUID.randomUUID(),
+      USER_ID,
+      "Test User",
+      "Java Developer",
+      null,
+      "Reston, VA",
+      "REMOTE",
+      null,
+      null,
+      "USD",
+      "PRIVATE",
+      listOf("Java", "Spring Boot"),
+      LocalDate.of(2026, 10, 15),
+      60,
+      Instant.now(),
+      Instant.now(),
+      null,
+      null,
     )
-  }
 
   @Test
   fun getMeReturnsProfile() {
     authenticate()
     whenever(service.getMe()).thenReturn(response())
 
-    mockMvc.perform(get("/profiles/me").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/profiles/me").header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.headline").value("Java Developer"))
       .andExpect(jsonPath("$.skills[0]").value("Java"))
@@ -79,7 +92,8 @@ class ProfileControllerTest {
 
   @Test
   fun getMeWithoutTokenIsForbidden() {
-    mockMvc.perform(get("/profiles/me"))
+    mockMvc
+      .perform(get("/profiles/me"))
       .andExpect(status().isForbidden())
   }
 
@@ -88,13 +102,13 @@ class ProfileControllerTest {
     authenticate()
     whenever(service.upsertMe(any())).thenReturn(response())
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"headline":"Java Developer","location":"Reston, VA","workType":"REMOTE"}""")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("""{"headline":"Java Developer","location":"Reston, VA","workType":"REMOTE"}"""),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$.completeness").value(60))
   }
 
@@ -104,22 +118,36 @@ class ProfileControllerTest {
     whenever(service.upsertMe(any())).thenAnswer { inv ->
       val req: ProfileUpdateRequest = inv.getArgument(0)
       ProfileResponse(
-        UUID.randomUUID(), USER_ID, "Test User", "Java Developer", null,
-        "Reston, VA", "REMOTE", null, null, req.currency ?: AppConstants.Profile.DEFAULT_CURRENCY, req.visibility ?: AppConstants.Profile.DEFAULT_VISIBILITY,
-        req.skills ?: listOf(), req.h1bClockStartDate, 60, Instant.now(), Instant.now(),
-        req.linkedinUrl, req.workAuthorization
+        UUID.randomUUID(),
+        USER_ID,
+        "Test User",
+        "Java Developer",
+        null,
+        "Reston, VA",
+        "REMOTE",
+        null,
+        null,
+        req.currency ?: AppConstants.Profile.DEFAULT_CURRENCY,
+        req.visibility ?: AppConstants.Profile.DEFAULT_VISIBILITY,
+        req.skills ?: listOf(),
+        req.h1bClockStartDate,
+        60,
+        Instant.now(),
+        Instant.now(),
+        req.linkedinUrl,
+        req.workAuthorization,
       )
     }
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content(
-          """{"skills":["Java","Spring Boot"],"h1bClockStartDate":"2026-10-15","currency":"EUR","visibility":"PUBLIC"}"""
-        )
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content(
+            """{"skills":["Java","Spring Boot"],"h1bClockStartDate":"2026-10-15","currency":"EUR","visibility":"PUBLIC"}""",
+          ),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$.skills[0]").value("Java"))
       .andExpect(jsonPath("$.skills[1]").value("Spring Boot"))
       .andExpect(jsonPath("$.h1bClockStartDate").value("2026-10-15"))
@@ -139,13 +167,13 @@ class ProfileControllerTest {
     authenticate()
     whenever(service.upsertMe(any())).thenReturn(response())
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"skills":[]}""")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("""{"skills":[]}"""),
+      ).andExpect(status().isOk())
 
     val captor = argumentCaptor<ProfileUpdateRequest>()
     verify(service).upsertMe(captor.capture())
@@ -156,29 +184,29 @@ class ProfileControllerTest {
   fun putMeWithBadVisibilityReturns400() {
     authenticate()
     whenever(service.upsertMe(any())).thenThrow(
-      ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid visibility")
+      ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid visibility"),
     )
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"visibility":"SECRET"}""")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("""{"visibility":"SECRET"}"""),
+      ).andExpect(status().isBadRequest())
   }
 
   @Test
   fun putMeWithBadCurrencyReturns400() {
     authenticate()
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"currency":"usd"}""")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("""{"currency":"usd"}"""),
+      ).andExpect(status().isBadRequest())
       .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
   }
 
@@ -187,13 +215,13 @@ class ProfileControllerTest {
     authenticate()
     val skills = "[" + "\"Skill\",".repeat(30) + "\"Skill\"]"
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"skills\":" + skills + "}")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"skills\":" + skills + "}"),
+      ).andExpect(status().isBadRequest())
       .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
   }
 
@@ -202,13 +230,13 @@ class ProfileControllerTest {
     authenticate()
     val longSkill = "x".repeat(61)
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"skills\":[\"" + longSkill + "\"]}")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"skills\":[\"" + longSkill + "\"]}"),
+      ).andExpect(status().isBadRequest())
       .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
   }
 
@@ -218,22 +246,36 @@ class ProfileControllerTest {
     whenever(service.upsertMe(any())).thenAnswer { inv ->
       val req: ProfileUpdateRequest = inv.getArgument(0)
       ProfileResponse(
-        UUID.randomUUID(), USER_ID, "Test User", "Java Developer", null,
-        "Reston, VA", "REMOTE", null, null, req.currency ?: AppConstants.Profile.DEFAULT_CURRENCY, req.visibility ?: AppConstants.Profile.DEFAULT_VISIBILITY,
-        req.skills ?: listOf(), req.h1bClockStartDate, 60, Instant.now(), Instant.now(),
-        req.linkedinUrl, req.workAuthorization
+        UUID.randomUUID(),
+        USER_ID,
+        "Test User",
+        "Java Developer",
+        null,
+        "Reston, VA",
+        "REMOTE",
+        null,
+        null,
+        req.currency ?: AppConstants.Profile.DEFAULT_CURRENCY,
+        req.visibility ?: AppConstants.Profile.DEFAULT_VISIBILITY,
+        req.skills ?: listOf(),
+        req.h1bClockStartDate,
+        60,
+        Instant.now(),
+        Instant.now(),
+        req.linkedinUrl,
+        req.workAuthorization,
       )
     }
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content(
-          """{"linkedinUrl":"https://www.linkedin.com/in/balachandar-jeldi","workAuthorization":"H1B"}"""
-        )
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content(
+            """{"linkedinUrl":"https://www.linkedin.com/in/balachandar-jeldi","workAuthorization":"H1B"}""",
+          ),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$.linkedinUrl").value("https://www.linkedin.com/in/balachandar-jeldi"))
       .andExpect(jsonPath("$.workAuthorization").value("H1B"))
 
@@ -241,7 +283,7 @@ class ProfileControllerTest {
     verify(service).upsertMe(captor.capture())
     assertEquals(
       "https://www.linkedin.com/in/balachandar-jeldi",
-      captor.firstValue.linkedinUrl
+      captor.firstValue.linkedinUrl,
     )
     assertEquals("H1B", captor.firstValue.workAuthorization)
   }
@@ -250,32 +292,32 @@ class ProfileControllerTest {
   fun putMeWithBadLinkedinUrlReturns400() {
     authenticate()
     whenever(service.upsertMe(any())).thenThrow(
-      ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid LinkedIn URL")
+      ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid LinkedIn URL"),
     )
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"linkedinUrl":"www.linkedin.com/in/balachandar-jeldi"}""")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("""{"linkedinUrl":"www.linkedin.com/in/balachandar-jeldi"}"""),
+      ).andExpect(status().isBadRequest())
   }
 
   @Test
   fun putMeWithBadWorkAuthorizationReturns400() {
     authenticate()
     whenever(service.upsertMe(any())).thenThrow(
-      ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid work authorization")
+      ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid work authorization"),
     )
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"workAuthorization":"CITIZEN"}""")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("""{"workAuthorization":"CITIZEN"}"""),
+      ).andExpect(status().isBadRequest())
   }
 
   @Test
@@ -283,13 +325,13 @@ class ProfileControllerTest {
     authenticate()
     val longUrl = "https://" + "x".repeat(293) // 301 chars, over the 300 cap
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"linkedinUrl\":\"" + longUrl + "\"}")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"linkedinUrl\":\"" + longUrl + "\"}"),
+      ).andExpect(status().isBadRequest())
       .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
   }
 
@@ -298,13 +340,13 @@ class ProfileControllerTest {
     authenticate()
     val longHeadline = "x".repeat(201)
 
-    mockMvc.perform(
-      put("/profiles/me")
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"headline\":\"" + longHeadline + "\"}")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        put("/profiles/me")
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"headline\":\"" + longHeadline + "\"}"),
+      ).andExpect(status().isBadRequest())
       .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
   }
 }

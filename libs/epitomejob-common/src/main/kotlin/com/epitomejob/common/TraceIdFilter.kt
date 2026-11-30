@@ -28,18 +28,23 @@ import java.util.UUID
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class TraceIdFilter : WebFilter {
-
-  override fun filter(exchange: ServerWebExchange, chain: WebFilterChain): Mono<Void> {
-    val id = exchange.request.headers.getFirst(TraceConstants.REQUEST_ID_HEADER)
-      ?.takeIf { it.isNotBlank() }
-      ?: UUID.randomUUID().toString()
-    val mutated = exchange.mutate()
-      .request { builder ->
-        builder.headers { headers ->
-          headers.set(TraceConstants.REQUEST_ID_HEADER, id)
-        }
-      }
-      .build()
+  override fun filter(
+    exchange: ServerWebExchange,
+    chain: WebFilterChain,
+  ): Mono<Void> {
+    val id =
+      exchange.request.headers
+        .getFirst(TraceConstants.REQUEST_ID_HEADER)
+        ?.takeIf { it.isNotBlank() }
+        ?: UUID.randomUUID().toString()
+    val mutated =
+      exchange
+        .mutate()
+        .request { builder ->
+          builder.headers { headers ->
+            headers.set(TraceConstants.REQUEST_ID_HEADER, id)
+          }
+        }.build()
     mutated.attributes[TraceConstants.TRACE_ID_ATTRIBUTE] = id
     mutated.response.headers.set(TraceConstants.REQUEST_ID_HEADER, id)
     return chain.filter(mutated)

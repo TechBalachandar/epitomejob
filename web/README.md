@@ -64,7 +64,7 @@ All forward status + JSON verbatim with the browser's Bearer token
    `POST /tracker {jobId, resumeId}` with the user's first READY resume
    id (or `resumeId: null` when there is none) → SAVED. A 409 returns
    the existing entry instead.
-2. Then `POST /approvals {action: "APPLY_JOB", payload: JSON string
+2. Then `POST /approvals {action: "MARK_AS_APPLIED", payload: JSON string
    {"jobId","resumeId","trackerId"}}` → the request waits in the
    Approvals inbox.
 3. On approve, the approvals page parses the payload and calls
@@ -207,7 +207,7 @@ Stubbed-BFF checks (all pass on this VM, see Tests above):
 - [x] Matches show score, reasons with points, gaps, source badge
 - [x] Tracker status move works through the status menu
 - [x] Interview answer shows rubric scores + feedback, labelled mock rubric
-- [x] Approving an `APPLY_JOB` approval flips the tracker entry to APPLIED
+- [x] Approving a `MARK_AS_APPLIED` approval flips the tracker entry to APPLIED
 
 Real-backend checks (need the user's Mac, backend running first):
 

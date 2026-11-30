@@ -40,9 +40,7 @@ class OllamaClient:
         if self._client is None:
             # trust_env=False: localhost services must never go through a
             # proxy, and a stray proxy env var must not break the client.
-            self._client = httpx.AsyncClient(
-                base_url=self.base_url, timeout=self.timeout_s, trust_env=False
-            )
+            self._client = httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout_s, trust_env=False)
         return self._client
 
     async def probe(self) -> bool:
@@ -51,13 +49,11 @@ class OllamaClient:
             client = self._get_client()
             resp = await client.get("/api/tags", timeout=2.0)
             return resp.status_code == 200
-        except Exception as exc:  # noqa: BLE001 - any failure means "down"
+        except Exception as exc:
             logger.debug("Ollama probe failed: %s", exc)
             return False
 
-    async def chat(
-        self, messages: list[dict[str, str]], temperature: float | None = None
-    ) -> str | None:
+    async def chat(self, messages: list[dict[str, str]], temperature: float | None = None) -> str | None:
         """Chat completion. Returns the reply text, or None if Ollama is down.
 
         Pass ``temperature`` to pin sampling (e.g. 0 for deterministic
@@ -82,7 +78,7 @@ class OllamaClient:
                 return None
             content = resp.json().get("message", {}).get("content")
             return content.strip() if isinstance(content, str) and content.strip() else None
-        except Exception as exc:  # noqa: BLE001 - any failure means "down"
+        except Exception as exc:
             logger.warning("Ollama chat failed: %s", exc)
             return None
 
@@ -111,7 +107,7 @@ class OllamaClient:
                         return None
                     out.append([float(v) for v in vec])
             return out
-        except Exception as exc:  # noqa: BLE001 - any failure means "down"
+        except Exception as exc:
             logger.warning("Ollama embed failed: %s", exc)
             return None
 

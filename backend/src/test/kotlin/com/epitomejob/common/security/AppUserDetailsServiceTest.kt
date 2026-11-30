@@ -3,10 +3,10 @@ package com.epitomejob.common.security
 import com.epitomejob.identity.model.Role
 import com.epitomejob.identity.model.User
 import com.epitomejob.identity.repository.UserRepository
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.Mockito
@@ -17,7 +17,6 @@ import java.util.Optional
 
 @ExtendWith(MockitoExtension::class)
 class AppUserDetailsServiceTest {
-
   @Mock
   private lateinit var users: UserRepository
 

@@ -23,14 +23,15 @@ import javax.crypto.SecretKey
  * is the same 42-char value the monolith's compose file uses and must be
  * replaced in any shared deployment.
  */
-class JwtValidator(secret: String?) {
-
+class JwtValidator(
+  secret: String?,
+) {
   /** Why a token was rejected. The gateway maps every reason to HTTP 401. */
   enum class Reason {
     EXPIRED,
     BAD_SIGNATURE,
     MALFORMED,
-    NOT_AN_ACCESS_TOKEN
+    NOT_AN_ACCESS_TOKEN,
   }
 
   /**
@@ -39,21 +40,25 @@ class JwtValidator(secret: String?) {
    * {@code reason()} exactly as before.
    */
   class JwtValidationException : RuntimeException {
-    private val _reason: Reason
+    private val reasonValue: Reason
 
     constructor(reason: Reason, message: String) : super(message) {
-      _reason = reason
+      reasonValue = reason
     }
 
     constructor(reason: Reason, message: String, cause: Throwable) : super(message, cause) {
-      _reason = reason
+      reasonValue = reason
     }
 
-    fun reason(): Reason = _reason
+    fun reason(): Reason = reasonValue
   }
 
   /** The claims the gateway needs from a valid access token. */
-  data class JwtClaims(val userId: UUID, val email: String?, val role: String?)
+  data class JwtClaims(
+    val userId: UUID,
+    val email: String?,
+    val role: String?,
+  )
 
   /** Claim names, matching the monolith's {@code AppConstants.Security}. */
   companion object {
@@ -69,8 +74,8 @@ class JwtValidator(secret: String?) {
 
   init {
     if (secret == null || secret.length < MIN_JWT_SECRET_LENGTH) {
-      throw IllegalStateException(
-        "JWT secret must be at least 32 characters — set APP_JWT_SECRET"
+      error(
+        "JWT secret must be at least 32 characters — set APP_JWT_SECRET",
       )
     }
     key = Keys.hmacShaKeyFor(secret.toByteArray(StandardCharsets.UTF_8))
@@ -87,32 +92,57 @@ class JwtValidator(secret: String?) {
    *         API credentials).
    */
   fun validate(token: String?): JwtClaims {
-    val claims: Claims = try {
-      Jwts.parser().verifyWith(key).build().parseSignedClaims(token).payload
-    } catch (e: ExpiredJwtException) {
-      throw JwtValidationException(Reason.EXPIRED, "Token has expired", e)
-    } catch (e: SignatureException) {
-      throw JwtValidationException(Reason.BAD_SIGNATURE, "Token signature is invalid", e)
-    } catch (e: JwtException) {
-      throw JwtValidationException(Reason.MALFORMED, "Token is malformed", e)
-    } catch (e: IllegalArgumentException) {
-      throw JwtValidationException(Reason.MALFORMED, "Token is malformed", e)
-    }
+    val claims = parseClaims(token)
     if (TOKEN_TYPE_REFRESH == claims.get(CLAIM_TYPE, String::class.java)) {
       throw JwtValidationException(
         Reason.NOT_AN_ACCESS_TOKEN,
-        "Refresh tokens cannot be used as API credentials"
+        "Refresh tokens cannot be used as API credentials",
       )
     }
-    val userId: UUID = try {
-      UUID.fromString(claims.subject)
-    } catch (e: IllegalArgumentException) {
-      throw JwtValidationException(Reason.MALFORMED, "Token subject is not a user id", e)
-    }
+    val userId: UUID =
+      try {
+        UUID.fromString(claims.subject)
+      } catch (e: IllegalArgumentException) {
+        throw JwtValidationException(Reason.MALFORMED, "Token subject is not a user id", e)
+      }
     return JwtClaims(
       userId,
       claims.get(CLAIM_EMAIL, String::class.java),
-      claims.get(CLAIM_ROLE, String::class.java)
+      claims.get(CLAIM_ROLE, String::class.java),
     )
   }
+
+  /**
+   * Parses and verifies a token, mapping each JJWT failure to the reason
+   * the gateway reports. Exactly two throw sites: one for a JJWT parse
+   * failure, one for an empty/null token.
+   */
+  private fun parseClaims(token: String?): Claims {
+    try {
+      return Jwts
+        .parser()
+        .verifyWith(key)
+        .build()
+        .parseSignedClaims(token)
+        .payload
+    } catch (e: JwtException) {
+      val reason =
+        when (e) {
+          is ExpiredJwtException -> Reason.EXPIRED
+          is SignatureException -> Reason.BAD_SIGNATURE
+          else -> Reason.MALFORMED
+        }
+      throw JwtValidationException(reason, messageFor(reason), e)
+    } catch (e: IllegalArgumentException) {
+      throw JwtValidationException(Reason.MALFORMED, "Token is malformed", e)
+    }
+  }
+
+  private fun messageFor(reason: Reason): String =
+    when (reason) {
+      Reason.EXPIRED -> "Token has expired"
+      Reason.BAD_SIGNATURE -> "Token signature is invalid"
+      Reason.MALFORMED -> "Token is malformed"
+      Reason.NOT_AN_ACCESS_TOKEN -> "Refresh tokens cannot be used as API credentials"
+    }
 }

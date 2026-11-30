@@ -16,9 +16,8 @@ data class SessionDto(
   val createdAt: Instant,
   val completedAt: Instant?,
   val answers: List<AnswerDto>,
-  val averageScore: Int?
+  val averageScore: Int?,
 ) {
-
   companion object {
     /**
      * Answers are listed in the role-question order. averageScore is the
@@ -29,17 +28,28 @@ data class SessionDto(
       session: InterviewSession,
       job: Job,
       roleQuestions: List<Question>,
-      answers: List<Answer>
+      answers: List<Answer>,
     ): SessionDto {
       val answersByQuestion = answers.associateBy { it.questionId }
-      val dtos = roleQuestions
-        .filter { answersByQuestion.containsKey(it.id) }
-        .map { q -> AnswerDto.from(answersByQuestion[q.id]!!, q.text) }
-      val average = if (answers.isEmpty()) null
-        else Math.round(answers.map { it.overallScore }.average()).toInt()
+      val dtos =
+        roleQuestions
+          .filter { answersByQuestion.containsKey(it.id) }
+          .map { q -> AnswerDto.from(answersByQuestion[q.id]!!, q.text) }
+      val average =
+        if (answers.isEmpty()) {
+          null
+        } else {
+          Math.round(answers.map { it.overallScore }.average()).toInt()
+        }
       return SessionDto(
-        session.id, session.jobId, job.title, session.status,
-        session.createdAt, session.completedAt, dtos, average
+        session.id,
+        session.jobId,
+        job.title,
+        session.status,
+        session.createdAt,
+        session.completedAt,
+        dtos,
+        average,
       )
     }
   }

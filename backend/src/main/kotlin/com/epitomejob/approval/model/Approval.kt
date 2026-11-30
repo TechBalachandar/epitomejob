@@ -13,19 +13,14 @@ import java.util.UUID
 class Approval(
   @Column(nullable = false)
   var userId: UUID = UUID.randomUUID(),
-
   @Column(nullable = false)
   var action: String = "",
-
   @Column(nullable = false, columnDefinition = "TEXT")
   var payload: String = "",
-
   tokenHash: String = "",
-
   @Column(nullable = false)
-  var expiresAt: Instant = Instant.now()
+  var expiresAt: Instant = Instant.now(),
 ) {
-
   @Id
   var id: UUID = UUID.randomUUID()
 
@@ -35,6 +30,9 @@ class Approval(
    * The column keeps the Java field's name (`tokenHash`).
    */
   @Column(name = "tokenHash", nullable = false)
+  // JPA-mapped column: Hibernate reads/writes it; no Kotlin code references
+  // the property itself (the hash is compared via the service layer).
+  @Suppress("UnusedPrivateProperty")
   private var tokenHashValue: String = tokenHash
 
   @Column(nullable = false)

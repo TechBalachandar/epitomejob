@@ -10,9 +10,11 @@ import org.springframework.stereotype.Service
  * body) — this service never interprets it (W3 contract §3).
  */
 @Service
-class CoachService(private val agentBrain: AgentBrainClient) {
-
-  fun chat(message: String, authorization: String): ResponseEntity<String> {
-    return agentBrain.chat(message, SecurityUtil.currentUserId(), authorization)
-  }
+class CoachService(
+  private val agentBrain: AgentBrainClient,
+) {
+  fun chat(
+    message: String,
+    authorization: String,
+  ): ResponseEntity<String> = agentBrain.chat(message, SecurityUtil.currentUserId(), authorization)
 }

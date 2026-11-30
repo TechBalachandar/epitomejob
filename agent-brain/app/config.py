@@ -30,6 +30,20 @@ class Settings(BaseSettings):
     temporal_address: str = "localhost:7233"
     temporal_enabled: bool = True
     langsmith_enabled: bool = False
+    # Token vault (Gate 1, P1): dedicated Fernet key (base64 urlsafe
+    # 32-byte key, generate with `python -c "from cryptography.fernet
+    # import Fernet; print(Fernet.generate_key().decode())"`) used to
+    # encrypt tokens at rest in vault.tokens. REQUIRED — encryption is
+    # mandatory and there is no plaintext mode: with no key (or an
+    # invalid key) the vault refuses to construct and the API/worker
+    # refuse to start. Deliberately NOT derived from APP_JWT_SECRET:
+    # agent-brain never receives the JWT signing secret (sharing it
+    # would let a compromise of this service mint JWTs).
+    token_vault_key: str | None = None
+    # /chat request ledger (Gate 1, P0): rows older than this are purged
+    # at startup. A request id is only ever replayed within minutes of
+    # the first attempt, so 7 days is generous.
+    chat_request_retention_days: int = 7
 
 
 settings = Settings()

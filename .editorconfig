@@ -1,0 +1,21 @@
+# EpitomeJob editorconfig — also the ktlint configuration (Gate 3, 2026-11-29).
+# CI runs ktlint from the repo root; ktlint reads these settings per file.
+# Kotlin style in this repo is 2-space indent — NOT ktlint's 4-space
+# default — so indent_size/continuation_indent_size encode the style the
+# code already uses (verified: backend, gateway, eureka, resume-builder,
+# libs all use 2-space indent with +2 continuation indent).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+indent_style = space
+indent_size = 2
+continuation_indent_size = 2
+# 120 cols, same limit as Python (see pyproject.toml line-length).
+# Only 15 Kotlin lines exceed it today, so this is enforceable as-is.
+max_line_length = 120

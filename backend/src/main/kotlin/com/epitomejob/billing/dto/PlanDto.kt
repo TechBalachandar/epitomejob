@@ -10,14 +10,19 @@ data class PlanDto(
   val currency: String,
   val durationDays: Int?,
   val description: String,
-  val active: Boolean
+  val active: Boolean,
 ) {
-
   companion object {
     @JvmStatic
-    fun from(plan: Plan): PlanDto {
-      return PlanDto(plan.code, plan.name, plan.priceCents,
-        plan.currency, plan.durationDays, plan.description, plan.active)
-    }
+    fun from(plan: Plan): PlanDto =
+      PlanDto(
+        plan.code,
+        plan.name,
+        plan.priceCents,
+        plan.currency,
+        plan.durationDays,
+        plan.description,
+        plan.active,
+      )
   }
 }

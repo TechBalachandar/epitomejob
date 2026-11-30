@@ -8,14 +8,16 @@ data class JobPageResponse(
   val page: Int,
   val size: Int,
   val totalElements: Long,
-  val totalPages: Int
+  val totalPages: Int,
 ) {
   companion object {
-    fun from(page: Page<JobDto>): JobPageResponse {
-      return JobPageResponse(
-        page.content, page.number, page.size,
-        page.totalElements, page.totalPages
+    fun from(page: Page<JobDto>): JobPageResponse =
+      JobPageResponse(
+        page.content,
+        page.number,
+        page.size,
+        page.totalElements,
+        page.totalPages,
       )
-    }
   }
 }

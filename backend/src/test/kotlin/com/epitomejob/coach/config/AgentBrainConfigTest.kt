@@ -21,7 +21,6 @@ import java.util.concurrent.atomic.AtomicReference
  * and a chat call actually reaches that server's /chat.
  */
 class AgentBrainConfigTest {
-
   private lateinit var server: HttpServer
   private var port: Int = 0
 
@@ -41,6 +40,10 @@ class AgentBrainConfigTest {
   fun restClientIsBuiltFromAppAgentBrainUrl() {
     val seenPath = AtomicReference<String>()
     server.createContext("/chat") { exchange ->
+      // Drain the request body first: JDK HttpServer RSTs the connection
+      // if an exchange closes with an unread request body, and the client
+      // then fails with "Connection reset" while reading the response.
+      exchange.requestBody.readAllBytes()
       seenPath.set(exchange.requestURI.path)
       val body = "{}".toByteArray(StandardCharsets.UTF_8)
       exchange.responseHeaders.set("Content-Type", "application/json")

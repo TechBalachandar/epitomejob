@@ -5,6 +5,8 @@ No Ollama, Temporal or Postgres is ever touched by these fakes.
 
 from __future__ import annotations
 
+from typing import Self
+
 from app.rag.store import RagChunk
 
 USER_ID = "00000000-0000-0000-0000-000000000001"
@@ -61,11 +63,19 @@ class FakeJava:
         self.list_jobs_params.append(dict(kwargs))
         return [
             {
-                "id": JOB_ID, "title": "Senior AI Engineer", "company": "Acme Health",
-                "location": "Reston, VA", "workType": "REMOTE", "salaryMin": 150000,
-                "salaryMax": 190000, "currency": "USD", "sponsorsH1b": True,
-                "skills": ["Python", "LangGraph"], "summary": "Build agentic AI.",
-                "role": "AI Engineer", "postedAt": None,
+                "id": JOB_ID,
+                "title": "Senior AI Engineer",
+                "company": "Acme Health",
+                "location": "Reston, VA",
+                "workType": "REMOTE",
+                "salaryMin": 150000,
+                "salaryMax": 190000,
+                "currency": "USD",
+                "sponsorsH1b": True,
+                "skills": ["Python", "LangGraph"],
+                "summary": "Build agentic AI.",
+                "role": "AI Engineer",
+                "postedAt": None,
             }
         ]
 
@@ -116,10 +126,12 @@ class FakeStore:
     ) -> list[RagChunk]:
         # Mirrors the real store's tenant isolation: jobs are public, a
         # resume chunk is returned only when its id is in resume_ids.
-        allowed = resume_ids if resume_ids else frozenset()
+        allowed = resume_ids or frozenset()
         chunks = [
             RagChunk(doc_id=f"job:{JOB_ID}", text="Senior AI Engineer at Acme Health", score=0.0323, source="job"),
-            RagChunk(doc_id=f"resume:{RESUME_ID}", text="Java developer with Spring Boot", score=0.0161, source="resume"),
+            RagChunk(
+                doc_id=f"resume:{RESUME_ID}", text="Java developer with Spring Boot", score=0.0161, source="resume"
+            ),
         ]
         return [c for c in chunks if c.source == "job" or c.doc_id.split(":", 1)[1] in allowed][:top_k]
 
@@ -131,7 +143,7 @@ class FakeCursor:
         self.executed: list[tuple[str, tuple[object, ...] | None]] = []
         self._fetch: list[tuple[object, ...]] = []
 
-    def __enter__(self) -> "FakeCursor":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *args: object) -> None:

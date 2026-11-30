@@ -33,7 +33,6 @@ import java.util.UUID
 @WebMvcTest(ResumeController::class)
 @Import(SecurityConfig::class)
 class ResumeControllerTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
   }
@@ -66,11 +65,12 @@ class ResumeControllerTest {
     whenever(service.upload(anyOrNull(), anyOrNull())).thenReturn(resume())
     val file = MockMultipartFile("file", "resume.pdf", "application/pdf", "fake-pdf".toByteArray())
 
-    mockMvc.perform(
-      multipart("/resumes").file(file)
-        .header("Authorization", "Bearer test-token")
-    )
-      .andExpect(status().isCreated())
+    mockMvc
+      .perform(
+        multipart("/resumes")
+          .file(file)
+          .header("Authorization", "Bearer test-token"),
+      ).andExpect(status().isCreated())
       .andExpect(jsonPath("$.fileName").value("resume.pdf"))
       .andExpect(jsonPath("$.status").value("READY"))
       .andExpect(jsonPath("$.label").value("resume.pdf"))
@@ -87,11 +87,13 @@ class ResumeControllerTest {
       .thenReturn(labelled)
     val file = MockMultipartFile("file", "resume.pdf", "application/pdf", "fake-pdf".toByteArray())
 
-    mockMvc.perform(
-      multipart("/resumes").file(file).param("label", "Android Developer")
-        .header("Authorization", "Bearer test-token")
-    )
-      .andExpect(status().isCreated())
+    mockMvc
+      .perform(
+        multipart("/resumes")
+          .file(file)
+          .param("label", "Android Developer")
+          .header("Authorization", "Bearer test-token"),
+      ).andExpect(status().isCreated())
       .andExpect(jsonPath("$.label").value("Android Developer"))
 
     verify(service).upload(anyOrNull(), eq("Android Developer"))
@@ -104,7 +106,8 @@ class ResumeControllerTest {
     labelled.label = "Android Developer"
     whenever(service.listMine()).thenReturn(listOf(labelled))
 
-    mockMvc.perform(get("/resumes/me").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/resumes/me").header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$[0].fileName").value("resume.pdf"))
       .andExpect(jsonPath("$[0].label").value("Android Developer"))
@@ -117,13 +120,13 @@ class ResumeControllerTest {
     renamed.label = "Java Backend"
     whenever(service.renameLabel(eq(renamed.id), eq("Java Backend"))).thenReturn(renamed)
 
-    mockMvc.perform(
-      put("/resumes/" + renamed.id)
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"label\":\"Java Backend\"}")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        put("/resumes/" + renamed.id)
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"label\":\"Java Backend\"}"),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$.label").value("Java Backend"))
   }
 
@@ -132,29 +135,29 @@ class ResumeControllerTest {
     authenticate()
     val id = UUID.randomUUID()
     whenever(service.renameLabel(eq(id), any())).thenThrow(
-      ResponseStatusException(HttpStatus.NOT_FOUND, "Resume not found")
+      ResponseStatusException(HttpStatus.NOT_FOUND, "Resume not found"),
     )
 
-    mockMvc.perform(
-      put("/resumes/" + id)
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"label\":\"Java Backend\"}")
-    )
-      .andExpect(status().isNotFound())
+    mockMvc
+      .perform(
+        put("/resumes/" + id)
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"label\":\"Java Backend\"}"),
+      ).andExpect(status().isNotFound())
   }
 
   @Test
   fun renameLabelBlankIs400() {
     authenticate()
     // @Valid rejects a blank label before the service is ever called: no stub.
-    mockMvc.perform(
-      put("/resumes/" + UUID.randomUUID())
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"label\":\"   \"}")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        put("/resumes/" + UUID.randomUUID())
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"label\":\"   \"}"),
+      ).andExpect(status().isBadRequest())
       .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
   }
 
@@ -162,13 +165,13 @@ class ResumeControllerTest {
   fun renameLabelTooLongIs400() {
     authenticate()
     // @Valid rejects an over-80 label before the service is ever called: no stub.
-    mockMvc.perform(
-      put("/resumes/" + UUID.randomUUID())
-        .header("Authorization", "Bearer test-token")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"label\":\"" + "x".repeat(81) + "\"}")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        put("/resumes/" + UUID.randomUUID())
+          .header("Authorization", "Bearer test-token")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"label\":\"" + "x".repeat(81) + "\"}"),
+      ).andExpect(status().isBadRequest())
       .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
   }
 
@@ -177,7 +180,8 @@ class ResumeControllerTest {
     authenticate()
     whenever(service.listMine()).thenReturn(listOf(resume()))
 
-    mockMvc.perform(get("/resumes/me").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/resumes/me").header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$[0].fileName").value("resume.pdf"))
   }
@@ -185,7 +189,8 @@ class ResumeControllerTest {
   @Test
   fun uploadWithoutTokenIsForbidden() {
     val file = MockMultipartFile("file", "resume.pdf", "application/pdf", "fake-pdf".toByteArray())
-    mockMvc.perform(multipart("/resumes").file(file))
+    mockMvc
+      .perform(multipart("/resumes").file(file))
       .andExpect(status().isForbidden())
   }
 
@@ -196,7 +201,8 @@ class ResumeControllerTest {
     resume.parsedText = "Java Developer with Spring Boot"
     whenever(service.getParsedText(resume.id)).thenReturn(resume)
 
-    mockMvc.perform(get("/resumes/" + resume.id + "/text").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/resumes/" + resume.id + "/text").header("Authorization", "Bearer test-token"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.resumeId").value(resume.id.toString()))
       .andExpect(jsonPath("$.text").value("Java Developer with Spring Boot"))
@@ -206,10 +212,11 @@ class ResumeControllerTest {
   fun getTextNotFoundIs404() {
     authenticate()
     whenever(service.getParsedText(any())).thenThrow(
-      ResponseStatusException(HttpStatus.NOT_FOUND, "Resume not found")
+      ResponseStatusException(HttpStatus.NOT_FOUND, "Resume not found"),
     )
 
-    mockMvc.perform(get("/resumes/" + UUID.randomUUID() + "/text").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/resumes/" + UUID.randomUUID() + "/text").header("Authorization", "Bearer test-token"))
       .andExpect(status().isNotFound())
   }
 
@@ -218,7 +225,8 @@ class ResumeControllerTest {
     authenticate()
     whenever(service.getParsedText(any())).thenThrow(ResumeNotReadyException())
 
-    mockMvc.perform(get("/resumes/" + UUID.randomUUID() + "/text").header("Authorization", "Bearer test-token"))
+    mockMvc
+      .perform(get("/resumes/" + UUID.randomUUID() + "/text").header("Authorization", "Bearer test-token"))
       .andExpect(status().isBadRequest())
       .andExpect(jsonPath("$.code").value("RESUME_NOT_READY"))
   }

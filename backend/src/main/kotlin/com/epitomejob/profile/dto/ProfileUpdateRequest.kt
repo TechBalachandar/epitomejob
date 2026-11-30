@@ -15,12 +15,15 @@ data class ProfileUpdateRequest(
   @field:Size(max = 20) val workType: String?,
   @field:PositiveOrZero val salaryMin: Int?,
   @field:PositiveOrZero val salaryMax: Int?,
-  @field:Size(max = 30) val skills: List<@Size(max = 60) String>?,
+  @field:Size(max = 30) val skills: List<
+    @Size(max = MAX_SKILL_LENGTH)
+    String,
+  >?,
   val h1bClockStartDate: LocalDate?,
   @field:Pattern(regexp = "^[A-Z]{3}$") val currency: String?,
   val visibility: String?,
   @field:Size(max = 300) val linkedinUrl: String?,
-  val workAuthorization: String?
+  val workAuthorization: String?,
 ) {
   /**
    * Per-skill length: Kotlin does not emit a type-use annotation such as
@@ -29,6 +32,11 @@ data class ProfileUpdateRequest(
    * constraint above is dead. Enforce it as a bean-level @AssertTrue instead.
    */
   @JsonIgnore
-  @AssertTrue(message = "skills: each skill must be at most 60 characters")
-  fun isSkillsValid(): Boolean = skills == null || skills.all { it.length <= 60 }
+  @AssertTrue(message = "skills: each skill must be at most $MAX_SKILL_LENGTH characters")
+  fun isSkillsValid(): Boolean = skills == null || skills.all { it.length <= MAX_SKILL_LENGTH }
+
+  companion object {
+    /** Max characters per skill, matching the @Size on the list elements. */
+    const val MAX_SKILL_LENGTH = 60
+  }
 }

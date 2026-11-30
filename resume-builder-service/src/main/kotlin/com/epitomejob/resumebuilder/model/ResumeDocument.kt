@@ -21,17 +21,13 @@ import java.util.UUID
 class ResumeDocument(
   @Column(nullable = false)
   var userId: UUID,
-
   @Column(nullable = false, length = 200)
   var title: String,
-
   @Column(nullable = false, length = 50)
   var templateId: String,
-
   @Column(nullable = false, columnDefinition = "TEXT")
-  var state: String
+  var state: String,
 ) {
-
   @Id
   var id: UUID = UUID.randomUUID()
 

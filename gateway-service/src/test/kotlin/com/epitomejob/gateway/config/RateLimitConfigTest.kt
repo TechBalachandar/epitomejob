@@ -17,44 +17,51 @@ import java.net.InetSocketAddress
  * key-resolution path is one the production code actually takes.
  */
 class RateLimitConfigTest {
-
   private val config = RateLimitConfig()
   private val resolver: KeyResolver = config.userKeyResolver()
 
   @Test
   fun resolvesAuthenticatedUserIdFirst() {
-    val exchange = MockServerWebExchange.from(
-      MockServerHttpRequest.get("/jobs")
-        .header(TraceConstants.USER_ID_HEADER, "user-123")
-        .remoteAddress(InetSocketAddress("203.0.113.7", 1234))
-        .build()
-    )
+    val exchange =
+      MockServerWebExchange.from(
+        MockServerHttpRequest
+          .get("/jobs")
+          .header(TraceConstants.USER_ID_HEADER, "user-123")
+          .remoteAddress(InetSocketAddress("203.0.113.7", 1234))
+          .build(),
+      )
 
-    StepVerifier.create(resolver.resolve(exchange))
+    StepVerifier
+      .create(resolver.resolve(exchange))
       .expectNext("user-123")
       .verifyComplete()
   }
 
   @Test
   fun fallsBackToClientIpWhenUnauthenticated() {
-    val exchange = MockServerWebExchange.from(
-      MockServerHttpRequest.get("/auth/login")
-        .remoteAddress(InetSocketAddress("203.0.113.7", 1234))
-        .build()
-    )
+    val exchange =
+      MockServerWebExchange.from(
+        MockServerHttpRequest
+          .get("/auth/login")
+          .remoteAddress(InetSocketAddress("203.0.113.7", 1234))
+          .build(),
+      )
 
-    StepVerifier.create(resolver.resolve(exchange))
+    StepVerifier
+      .create(resolver.resolve(exchange))
       .expectNext("203.0.113.7")
       .verifyComplete()
   }
 
   @Test
   fun neverReturnsAnEmptyKey() {
-    val exchange = MockServerWebExchange.from(
-      MockServerHttpRequest.get("/auth/login").build()
-    )
+    val exchange =
+      MockServerWebExchange.from(
+        MockServerHttpRequest.get("/auth/login").build(),
+      )
 
-    StepVerifier.create(resolver.resolve(exchange))
+    StepVerifier
+      .create(resolver.resolve(exchange))
       .expectNext("unknown")
       .verifyComplete()
   }

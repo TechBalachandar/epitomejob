@@ -8,6 +8,8 @@ import com.epitomejob.resumebuilder.model.ResumeDocument
 import com.epitomejob.resumebuilder.repository.ResumeDocumentRepository
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -22,8 +24,6 @@ import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.server.ResponseStatusException
 import java.util.Optional
 import java.util.UUID
-import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 
 /**
  * STUB TRACE (Nov 13 rule): every when(...) below is reachable on its
@@ -37,7 +37,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
  */
 @ExtendWith(MockitoExtension::class)
 class ResumeDocumentServiceTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
     private val DOC_ID: UUID = UUID.randomUUID()
@@ -63,24 +62,23 @@ class ResumeDocumentServiceTest {
       UsernamePasswordAuthenticationToken(USER_ID.toString(), null, emptyList<GrantedAuthority>())
   }
 
-  private fun templateDto(id: String): TemplateDto {
-    return TemplateDto(id, "Modern", "desc", "<html>{{fullName}}</html>", mapper.createObjectNode())
-  }
+  private fun templateDto(id: String): TemplateDto =
+    TemplateDto(id, "Modern", "desc", "<html>{{fullName}}</html>", mapper.createObjectNode())
 
-  private fun doc(): ResumeDocument {
-    return ResumeDocument(USER_ID, "Ada Resume", "modern", STATE_JSON)
-  }
+  private fun doc(): ResumeDocument = ResumeDocument(USER_ID, "Ada Resume", "modern", STATE_JSON)
 
   @Test
   fun createWithStateSavesAndReturnsIt() {
     Mockito.`when`(templates.getTemplate("modern")).thenReturn(templateDto("modern"))
-    Mockito.`when`(documents.save(any<ResumeDocument>()))
+    Mockito
+      .`when`(documents.save(any<ResumeDocument>()))
       .thenAnswer { inv -> inv.getArgument<ResumeDocument>(0) }
     val state: ObjectNode = mapper.createObjectNode().put("summary", "Pioneer")
 
-    val created: DocumentResponse = service.create(
-      CreateDocumentRequest("Ada Resume", "modern", state)
-    )
+    val created: DocumentResponse =
+      service.create(
+        CreateDocumentRequest("Ada Resume", "modern", state),
+      )
 
     assertThat(created.title).isEqualTo("Ada Resume")
     assertThat(created.templateId).isEqualTo("modern")
@@ -91,12 +89,14 @@ class ResumeDocumentServiceTest {
   fun createWithoutStateUsesEmptyState() {
     Mockito.`when`(templates.getTemplate("modern")).thenReturn(templateDto("modern"))
     Mockito.`when`(parser.emptyState()).thenReturn(mapper.createObjectNode().put("summary", ""))
-    Mockito.`when`(documents.save(any<ResumeDocument>()))
+    Mockito
+      .`when`(documents.save(any<ResumeDocument>()))
       .thenAnswer { inv -> inv.getArgument<ResumeDocument>(0) }
 
-    val created: DocumentResponse = service.create(
-      CreateDocumentRequest(null, "modern", null)
-    )
+    val created: DocumentResponse =
+      service.create(
+        CreateDocumentRequest(null, "modern", null),
+      )
 
     assertThat(created.title).isEqualTo("Untitled Resume")
     assertThat(created.state.path("summary").asText()).isEmpty()
@@ -113,7 +113,7 @@ class ResumeDocumentServiceTest {
   @Test
   fun createWithUnknownTemplateIs404() {
     Mockito.`when`(templates.getTemplate("neon")).thenThrow(
-      ResponseStatusException(HttpStatus.NOT_FOUND, "Template not found")
+      ResponseStatusException(HttpStatus.NOT_FOUND, "Template not found"),
     )
     assertThatThrownBy {
       service.create(CreateDocumentRequest("x", "neon", mapper.createObjectNode()))
@@ -141,14 +141,16 @@ class ResumeDocumentServiceTest {
   fun updateReplacesStateAndTemplate() {
     Mockito.`when`(documents.findByIdAndUserId(DOC_ID, USER_ID)).thenReturn(Optional.of(doc()))
     Mockito.`when`(templates.getTemplate("classic")).thenReturn(templateDto("classic"))
-    Mockito.`when`(documents.save(any<ResumeDocument>()))
+    Mockito
+      .`when`(documents.save(any<ResumeDocument>()))
       .thenAnswer { inv -> inv.getArgument<ResumeDocument>(0) }
     val newState: ObjectNode = mapper.createObjectNode().put("summary", "Updated")
 
-    val updated: DocumentResponse = service.update(
-      DOC_ID,
-      UpdateDocumentRequest("Ada v2", "classic", newState)
-    )
+    val updated: DocumentResponse =
+      service.update(
+        DOC_ID,
+        UpdateDocumentRequest("Ada v2", "classic", newState),
+      )
 
     assertThat(updated.title).isEqualTo("Ada v2")
     assertThat(updated.templateId).isEqualTo("classic")
@@ -159,9 +161,8 @@ class ResumeDocumentServiceTest {
   fun updateWithoutStateIs400WithNoStubs() {
     assertThatThrownBy {
       service.update(DOC_ID, UpdateDocumentRequest("x", null, null))
+    }.isInstanceOfSatisfying(ResponseStatusException::class.java) { ex ->
+      assertThat(ex.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
     }
-      .isInstanceOfSatisfying(ResponseStatusException::class.java) { ex ->
-        assertThat(ex.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
-      }
   }
 }

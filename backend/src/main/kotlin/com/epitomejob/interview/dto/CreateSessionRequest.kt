@@ -5,5 +5,5 @@ import java.util.UUID
 
 /** POST /interviews/sessions body. */
 data class CreateSessionRequest(
-  @field:NotNull val jobId: UUID
+  @field:NotNull val jobId: UUID,
 )

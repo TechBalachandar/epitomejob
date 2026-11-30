@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ApiError, useApplyJob, useJobs, useResumes, useSaveJob } from "@/lib/api";
 import { formatPostedAt, formatSalary } from "@/lib/jobs";
@@ -23,9 +23,16 @@ function JobsPageContent() {
   // the header while already on this page.
   const paramQuery = searchParams.get("query") ?? "";
   const [query, setQuery] = useState(paramQuery);
-  useEffect(() => {
+  // The query is local editable state, but a new header search while
+  // already on this page must replace it. Adjusting state during render
+  // when the param changes (the React-endorsed pattern for this) keeps
+  // every other filter and selection intact — a key reset would wipe
+  // them, and an effect would cascade an extra render.
+  const [prevParamQuery, setPrevParamQuery] = useState(paramQuery);
+  if (paramQuery !== prevParamQuery) {
+    setPrevParamQuery(paramQuery);
     setQuery(paramQuery);
-  }, [paramQuery]);
+  }
   const [location, setLocation] = useState("");
   const [workType, setWorkType] = useState("ALL");
   const [source, setSource] = useState("ALL");

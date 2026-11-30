@@ -16,19 +16,19 @@ import java.time.Duration
  */
 @Configuration
 class AgentBrainConfig {
-
   @Bean
   fun agentBrainRestClient(
-    @Value("\${app.agent-brain.url:http://localhost:8000}") baseUrl: String
+    @Value("\${app.agent-brain.url:http://localhost:8000}") baseUrl: String,
   ): RestClient {
     val factory = SimpleClientHttpRequestFactory()
     factory.setConnectTimeout(
-      Duration.ofSeconds(AppConstants.Coach.AGENT_BRAIN_CONNECT_TIMEOUT_SECONDS.toLong())
+      Duration.ofSeconds(AppConstants.Coach.AGENT_BRAIN_CONNECT_TIMEOUT_SECONDS.toLong()),
     )
     factory.setReadTimeout(
-      Duration.ofSeconds(AppConstants.Coach.AGENT_BRAIN_READ_TIMEOUT_SECONDS.toLong())
+      Duration.ofSeconds(AppConstants.Coach.AGENT_BRAIN_READ_TIMEOUT_SECONDS.toLong()),
     )
-    return RestClient.builder()
+    return RestClient
+      .builder()
       .baseUrl(baseUrl)
       .requestFactory(factory)
       .build()

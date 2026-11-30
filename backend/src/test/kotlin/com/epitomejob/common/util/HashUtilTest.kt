@@ -1,17 +1,16 @@
 package com.epitomejob.common.util
 
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Test
 
 class HashUtilTest {
-
   @Test
   fun sha256MatchesKnownVector() {
     // SHA-256("abc") — FIPS 180-4 test vector.
     assertEquals(
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-      HashUtil.sha256("abc")
+      HashUtil.sha256("abc"),
     )
   }
 

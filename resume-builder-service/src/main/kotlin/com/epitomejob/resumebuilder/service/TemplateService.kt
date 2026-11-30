@@ -20,75 +20,125 @@ import java.nio.charset.StandardCharsets
  * engine dependency — with HTML-escaping of every user value.
  */
 @Service
-class TemplateService(private val mapper: ObjectMapper) {
-
-  fun listTemplates(): List<TemplateDto> {
-    return AppConstants.Templates.ALL_IDS.map { getTemplate(it) }
-  }
+class TemplateService(
+  private val mapper: ObjectMapper,
+) {
+  fun listTemplates(): List<TemplateDto> = AppConstants.Templates.ALL_IDS.map { getTemplate(it) }
 
   fun getTemplate(templateId: String?): TemplateDto {
     if (templateId == null || !AppConstants.Templates.ALL_IDS.contains(templateId)) {
       throw ResponseStatusException(HttpStatus.NOT_FOUND, AppConstants.Errors.TEMPLATE_NOT_FOUND)
     }
     return when (templateId) {
-      AppConstants.Templates.MODERN_ID -> TemplateDto(templateId, "Modern",
+      AppConstants.Templates.MODERN_ID -> {
+        TemplateDto(
+          templateId,
+          "Modern",
           "Clean single-column layout with a coloured header and skill chips.",
-          loadHtml(templateId), layout("single-column", "sans-serif", "#1a5276"))
-      AppConstants.Templates.CLASSIC_ID -> TemplateDto(templateId, "Classic",
+          loadHtml(templateId),
+          layout("single-column", "sans-serif", "#1a5276"),
+        )
+      }
+
+      AppConstants.Templates.CLASSIC_ID -> {
+        TemplateDto(
+          templateId,
+          "Classic",
           "Traditional serif layout with centred header and ruled sections.",
-          loadHtml(templateId), layout("single-column", "serif", "#000000"))
-      AppConstants.Templates.MINIMAL_ID -> TemplateDto(templateId, "Minimal",
+          loadHtml(templateId),
+          layout("single-column", "serif", "#000000"),
+        )
+      }
+
+      AppConstants.Templates.MINIMAL_ID -> {
+        TemplateDto(
+          templateId,
+          "Minimal",
           "Quiet layout with light rules, small caps headings and no colour.",
-          loadHtml(templateId), layout("single-column", "sans-serif", "#555555"))
-      else -> throw ResponseStatusException(HttpStatus.NOT_FOUND,
-          AppConstants.Errors.TEMPLATE_NOT_FOUND)
+          loadHtml(templateId),
+          layout("single-column", "sans-serif", "#555555"),
+        )
+      }
+
+      else -> {
+        throw ResponseStatusException(
+          HttpStatus.NOT_FOUND,
+          AppConstants.Errors.TEMPLATE_NOT_FOUND,
+        )
+      }
     }
   }
 
   /** Fills a template's HTML with the document state. Unknown/missing fields render empty. */
-  fun renderHtml(templateId: String, state: JsonNode): String {
+  fun renderHtml(
+    templateId: String,
+    state: JsonNode,
+  ): String {
     val template = getTemplate(templateId)
     val contact = state.path("contact")
     return template.html
-        .replace("{{fullName}}", escape(contact.path("fullName").asText("")))
-        .replace("{{email}}", escape(contact.path("email").asText("")))
-        .replace("{{phone}}", escape(contact.path("phone").asText("")))
-        .replace("{{linkedin}}", escape(contact.path("linkedin").asText("")))
-        .replace("{{location}}", escape(contact.path("location").asText("")))
-        .replace("{{summary}}", escape(state.path("summary").asText("")))
-        .replace("{{experienceHtml}}", experienceHtml(state.path("experience")))
-        .replace("{{educationHtml}}", educationHtml(state.path("education")))
-        .replace("{{skillsHtml}}", skillsHtml(state.path("skills")))
+      .replace("{{fullName}}", escape(contact.path("fullName").asText("")))
+      .replace("{{email}}", escape(contact.path("email").asText("")))
+      .replace("{{phone}}", escape(contact.path("phone").asText("")))
+      .replace("{{linkedin}}", escape(contact.path("linkedin").asText("")))
+      .replace("{{location}}", escape(contact.path("location").asText("")))
+      .replace("{{summary}}", escape(state.path("summary").asText("")))
+      .replace("{{experienceHtml}}", experienceHtml(state.path("experience")))
+      .replace("{{educationHtml}}", educationHtml(state.path("education")))
+      .replace("{{skillsHtml}}", skillsHtml(state.path("skills")))
   }
 
   private fun experienceHtml(experience: JsonNode): String {
     val out = StringBuilder()
     if (experience.isArray) {
       for (job in experience) {
-        out.append("<div class=\"job\"><h3>")
-            .append(escape(job.path("title").asText(""))).append(" — ")
-            .append(escape(job.path("company").asText(""))).append("</h3><p class=\"dates\">")
-            .append(escape(job.path("startDate").asText(""))).append(" – ")
-            .append(escape(job.path("endDate").asText(""))).append("</p><ul>")
-        val bullets = job.path("bullets")
-        if (bullets.isArray) {
-          for (bullet in bullets) {
-            out.append("<li>").append(escape(bullet.asText(""))).append("</li>")
-          }
-        }
-        out.append("</ul></div>")
+        appendJob(out, job)
       }
     }
     return out.toString()
+  }
+
+  private fun appendJob(
+    out: StringBuilder,
+    job: JsonNode,
+  ) {
+    out
+      .append("<div class=\"job\"><h3>")
+      .append(escape(job.path("title").asText("")))
+      .append(" — ")
+      .append(escape(job.path("company").asText("")))
+      .append("</h3><p class=\"dates\">")
+      .append(escape(job.path("startDate").asText("")))
+      .append(" – ")
+      .append(escape(job.path("endDate").asText("")))
+      .append("</p><ul>")
+    appendBullets(out, job.path("bullets"))
+    out.append("</ul></div>")
+  }
+
+  private fun appendBullets(
+    out: StringBuilder,
+    bullets: JsonNode,
+  ) {
+    if (bullets.isArray) {
+      for (bullet in bullets) {
+        out.append("<li>").append(escape(bullet.asText(""))).append("</li>")
+      }
+    }
   }
 
   private fun educationHtml(education: JsonNode): String {
     val out = StringBuilder()
     if (education.isArray) {
       for (item in education) {
-        out.append("<p>").append(escape(item.path("degree").asText(""))).append(", ")
-            .append(escape(item.path("school").asText(""))).append(" (")
-            .append(escape(item.path("year").asText(""))).append(")</p>")
+        out
+          .append("<p>")
+          .append(escape(item.path("degree").asText("")))
+          .append(", ")
+          .append(escape(item.path("school").asText("")))
+          .append(" (")
+          .append(escape(item.path("year").asText("")))
+          .append(")</p>")
       }
     }
     return out.toString()
@@ -104,7 +154,11 @@ class TemplateService(private val mapper: ObjectMapper) {
     return out.toString().trim()
   }
 
-  private fun layout(columns: String, fontFamily: String, accentColor: String): ObjectNode {
+  private fun layout(
+    columns: String,
+    fontFamily: String,
+    accentColor: String,
+  ): ObjectNode {
     val layout = mapper.createObjectNode()
     layout.put("columns", columns)
     layout.put("fontFamily", fontFamily)
@@ -120,7 +174,8 @@ class TemplateService(private val mapper: ObjectMapper) {
   }
 
   private fun loadHtml(templateId: String): String {
-    val resource = AppConstants.Templates.RESOURCE_PREFIX + templateId +
+    val resource =
+      AppConstants.Templates.RESOURCE_PREFIX + templateId +
         AppConstants.Templates.RESOURCE_SUFFIX
     try {
       ClassPathResource(resource).inputStream.use { input ->
@@ -138,8 +193,12 @@ class TemplateService(private val mapper: ObjectMapper) {
       if (value == null) {
         return ""
       }
-      return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-          .replace("\"", "&quot;").replace("'", "&#39;")
+      return value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&#39;")
     }
   }
 }

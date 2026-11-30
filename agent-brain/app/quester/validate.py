@@ -66,9 +66,8 @@ def _balanced(text: str) -> str | None:
                 i += 1
         elif ch in pairs:
             stack.append(pairs[ch])
-        elif ch in closers:
-            if not stack or stack.pop() != ch:
-                return f"unbalanced delimiter {ch!r}"
+        elif ch in closers and (not stack or stack.pop() != ch):
+            return f"unbalanced delimiter {ch!r}"
         i += 1
     if stack:
         return "unbalanced delimiters (unclosed bracket)"
@@ -97,6 +96,7 @@ def _check_javascript(content: str) -> tuple[str | None, str | None]:
             capture_output=True,
             text=True,
             timeout=30,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return "JS syntax check timed out", None
@@ -190,10 +190,7 @@ def endpoint_allowed(referenced: str, known_endpoints: list[str]) -> bool:
         ref_segs, known_segs = _segments(referenced), _segments(known)
         if len(ref_segs) != len(known_segs):
             continue
-        if all(
-            k.startswith("{") and k.endswith("}") or k == r
-            for k, r in zip(known_segs, ref_segs)
-        ):
+        if all((k.startswith("{") and k.endswith("}")) or k == r for k, r in zip(known_segs, ref_segs, strict=True)):
             return True
     return False
 
@@ -203,8 +200,4 @@ def unknown_endpoints(content: str, known_endpoints: list[str]) -> set[str]:
     list is empty — the guard cannot run without it)."""
     if not known_endpoints:
         return set()
-    return {
-        ref
-        for ref in extract_referenced_endpoints(content)
-        if not endpoint_allowed(ref, known_endpoints)
-    }
+    return {ref for ref in extract_referenced_endpoints(content) if not endpoint_allowed(ref, known_endpoints)}

@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any, cast
 
 import psycopg
 
@@ -71,9 +73,11 @@ class RagStore:
         self.database_url = database_url
         self._connection_factory = connection_factory
 
-    def _connect(self) -> object:
+    def _connect(self) -> psycopg.Connection[Any]:
         if self._connection_factory is not None:
-            factory = self._connection_factory  # type: ignore[operator]
+            # Test fakes return a connection-like object; the cast is
+            # erased at runtime and keeps the real psycopg return type.
+            factory = cast(Callable[[], psycopg.Connection[Any]], self._connection_factory)
             return factory()
         return psycopg.connect(self.database_url)
 
@@ -99,7 +103,7 @@ class RagStore:
                     "DELETE FROM rag.documents WHERE owner_type = %s AND owner_id = %s",
                     (owner_type, owner_id),
                 )
-                for (chunk_index, text), embedding in zip(chunks, embeddings):
+                for (chunk_index, text), embedding in zip(chunks, embeddings, strict=True):
                     cur.execute(
                         """
                         INSERT INTO rag.documents
@@ -178,9 +182,7 @@ class RagStore:
         by_key: dict[str, str] = {}
         for row in vector_rows + lexical_rows:
             by_key[key(row)] = str(row[3])
-        fused = fuse_rrf(
-            [[key(r) for r in vector_rows], [key(r) for r in lexical_rows]], k=RRF_K
-        )
+        fused = fuse_rrf([[key(r) for r in vector_rows], [key(r) for r in lexical_rows]], k=RRF_K)
         out: list[RagChunk] = []
         for chunk_key, score in fused[:top_k]:
             owner_type, rest = chunk_key.split(":", 1)
@@ -206,5 +208,5 @@ def _close(conn: object) -> None:
     if callable(close):
         try:
             close()
-        except Exception:  # noqa: BLE001 - close must never mask the real result
+        except Exception:
             logger.debug("closing RAG connection failed", exc_info=True)

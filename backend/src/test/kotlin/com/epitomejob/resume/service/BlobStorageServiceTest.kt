@@ -20,7 +20,6 @@ import java.io.ByteArrayInputStream
 
 @ExtendWith(MockitoExtension::class)
 class BlobStorageServiceTest {
-
   @Mock
   private lateinit var minio: MinioClient
 
@@ -49,7 +48,8 @@ class BlobStorageServiceTest {
   @Test
   fun presignedGetUrlMintsGetUrlWithFifteenMinuteExpiry() {
     val url = "http://localhost:9000/resumes/u1/abc.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256"
-    Mockito.`when`(minio.getPresignedObjectUrl(any(GetPresignedObjectUrlArgs::class.java)))
+    Mockito
+      .`when`(minio.getPresignedObjectUrl(any(GetPresignedObjectUrlArgs::class.java)))
       .thenReturn(url)
 
     val result = BlobStorageService(minio, "resumes").presignedGetUrl("u1/abc.pdf")
@@ -70,7 +70,8 @@ class BlobStorageServiceTest {
     // a browser); presigning must use the public-endpoint client.
     val presign = Mockito.mock(MinioClient::class.java)
     val url = "http://localhost:9000/resumes/u1/abc.pdf?X-Amz-Signature=x"
-    Mockito.`when`(presign.getPresignedObjectUrl(any(GetPresignedObjectUrlArgs::class.java)))
+    Mockito
+      .`when`(presign.getPresignedObjectUrl(any(GetPresignedObjectUrlArgs::class.java)))
       .thenReturn(url)
 
     val result = BlobStorageService(minio, "resumes", presign).presignedGetUrl("u1/abc.pdf")

@@ -176,7 +176,7 @@ describe("saveJob", () => {
 });
 
 describe("applyForJob (contract §6)", () => {
-  it("saves with the first READY resume, then proposes APPLY_JOB", async () => {
+  it("saves with the first READY resume, then proposes MARK_AS_APPLIED", async () => {
     const calls: { url: string; body?: string }[] = [];
     const fetchMock = mockFetch((url, init) => {
       calls.push({ url, body: typeof init?.body === "string" ? init.body : undefined });
@@ -190,16 +190,16 @@ describe("applyForJob (contract §6)", () => {
       }
       if (url === "/api/approvals") {
         const body = JSON.parse((init?.body as string) ?? "{}") as { action: string; payload: string };
-        expect(body.action).toBe("APPLY_JOB");
+        expect(body.action).toBe("MARK_AS_APPLIED");
         expect(JSON.parse(body.payload)).toEqual({ jobId: "job-1", resumeId: "resume-1", trackerId: "trk-1" });
-        return jsonResponse({ id: "appr-1", action: "APPLY_JOB", payload: body.payload, status: "PENDING" }, 201);
+        return jsonResponse({ id: "appr-1", action: "MARK_AS_APPLIED", payload: body.payload, status: "PENDING" }, 201);
       }
       return jsonResponse({ message: "not found" }, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
 
     const approval = await applyForJob("job-1");
-    expect(approval.action).toBe("APPLY_JOB");
+    expect(approval.action).toBe("MARK_AS_APPLIED");
     expect(calls.map((c) => c.url)).toEqual(["/api/resumes/me", "/api/tracker", "/api/approvals"]);
   });
 
@@ -207,7 +207,7 @@ describe("applyForJob (contract §6)", () => {
     const fetchMock = mockFetch((url) => {
       if (url === "/api/resumes/me") return jsonResponse([]);
       if (url === "/api/tracker") return jsonResponse({ id: "trk-1", jobId: "job-1", status: "SAVED" }, 201);
-      if (url === "/api/approvals") return jsonResponse({ id: "appr-1", action: "APPLY_JOB", status: "PENDING" }, 201);
+      if (url === "/api/approvals") return jsonResponse({ id: "appr-1", action: "MARK_AS_APPLIED", status: "PENDING" }, 201);
       return jsonResponse({ message: "not found" }, 404);
     });
     vi.stubGlobal("fetch", fetchMock);

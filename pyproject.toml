@@ -1,0 +1,39 @@
+# EpitomeJob — shared Python lint/format config (Gate 3, 2026-11-29).
+#
+# Single source of truth for Ruff across the two Python services,
+# agent-brain/ and mcp-service/. CI runs from the repo root:
+#   ruff check agent-brain mcp-service
+#   ruff format --check agent-brain mcp-service
+# Do NOT add a second pyproject.toml under agent-brain/ or mcp-service/:
+# Ruff resolves config by nearest file, so a per-service file would
+# silently shadow this one for that service.
+[tool.ruff]
+# The services run on Python 3.12 (setup-python 3.12 in CI; the code
+# already uses 3.11+ syntax such as datetime.UTC and typing.Self).
+target-version = "py312"
+# 120, not Ruff's 88 default: the codebase was written at ~120 cols
+# (39 E501 hits at 120 vs 287 at 88). Same limit as Kotlin (see
+# .editorconfig max_line_length). ruff format wraps to this width too.
+line-length = 120
+
+[tool.ruff.lint]
+# E/W: pycodestyle errors + warnings (incl. E501 line-too-long).
+# F: pyflakes (unused imports/variables, undefined names).
+# I: isort import sorting. UP: pyupgrade (3.12 idioms).
+# B: flake8-bugbear. SIM: flake8-simplify. RUF100: unused noqa.
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF100"]
+
+[tool.ruff.lint.per-file-ignores]
+# copilot.py holds COPILOT_SYSTEM_PROMPT verbatim — the user's Gemini
+# prompt, byte-for-byte (see the header comment in that file). Its lines
+# are inside a triple-quoted literal, so wrapping them would change the
+# prompt text and a `# noqa` would become part of the prompt. E501 is
+# exempt here only; every other file must stay within 120 columns.
+"agent-brain/app/graph/copilot.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+# `app` and `tests` are first-party packages in BOTH services
+# (agent-brain/app, agent-brain/tests, mcp-service/app, ...).
+# Without this, isort guesses from the directory layout and the
+# section assignment differs between a local run and CI.
+known-first-party = ["app", "tests"]

@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test
  * break on one side and not the other.
  */
 class ApiErrorTest {
-
   private val mapper = ObjectMapper()
 
   @Test
@@ -27,7 +26,7 @@ class ApiErrorTest {
     val json = mapper.writeValueAsString(error)
     assertEquals(
       "{\"code\":\"SERVICE_UNAVAILABLE\",\"message\":\"Downstream unavailable\",\"traceId\":\"trace-2\"}",
-      json
+      json,
     )
   }
 
@@ -36,7 +35,7 @@ class ApiErrorTest {
     val error = ApiError("UNAUTHORIZED", "Missing token", null)
     assertEquals(
       "{\"code\":\"UNAUTHORIZED\",\"message\":\"Missing token\"}",
-      mapper.writeValueAsString(error)
+      mapper.writeValueAsString(error),
     )
   }
 }

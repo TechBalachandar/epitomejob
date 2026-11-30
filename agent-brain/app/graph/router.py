@@ -12,18 +12,14 @@ from __future__ import annotations
 
 import re
 
+from app.graph.registry import fallback_rules
 from app.graph.state import SPECIALISTS
 from app.llm import OllamaClient
 
-# Contract §6 fallback table, in order (first match wins).
-FALLBACK_RULES: list[tuple[str, str]] = [
-    (r"\b(resume|cv)\b", "resume"),
-    (r"\b(interview|mock|practice)\b", "interview"),
-    (r"\b(match|score|fit|why)\b", "matching"),
-    (r"\b(job|search|find|role|opening)\b", "job_discovery"),
-    (r"\b(learn|course|study|skill)\b", "learning"),
-    (r"\b(apply|application|cover)\b", "application"),
-]
+# Contract §6 fallback table, in order (first match wins). Derived
+# from the single specialist registry (registry.py) — do not maintain
+# a separate copy here.
+FALLBACK_RULES: list[tuple[str, str]] = fallback_rules()
 
 _COMPILED: list[tuple[re.Pattern[str], str]] = [
     (re.compile(pattern, re.IGNORECASE), specialist) for pattern, specialist in FALLBACK_RULES

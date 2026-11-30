@@ -5,10 +5,10 @@ import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
 import org.apache.pdfbox.pdmodel.font.PDType1Font
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.client.TestRestTemplate
@@ -36,25 +36,26 @@ import java.util.UUID
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GateJourneyIT {
-
   companion object {
     @Container
     @JvmStatic
-    val postgres: PostgreSQLContainer<*> = PostgreSQLContainer("pgvector/pgvector:pg16")
-      .withDatabaseName("epitomejob")
-      .withUsername("epitomejob")
-      .withPassword("epitomejob-dev")
+    val postgres: PostgreSQLContainer<*> =
+      PostgreSQLContainer("pgvector/pgvector:pg16")
+        .withDatabaseName("epitomejob")
+        .withUsername("epitomejob")
+        .withPassword("epitomejob-dev")
 
     @Container
     @JvmStatic
-    val rustfs: GenericContainer<*> = GenericContainer("rustfs/rustfs:1.0.1")
-      .withExposedPorts(9000, 9001)
-      .withEnv("RUSTFS_ACCESS_KEY", "minioadmin")
-      .withEnv("RUSTFS_SECRET_KEY", "minioadmin-dev")
-      .withEnv("RUSTFS_ADDRESS", ":9000")
-      .withEnv("RUSTFS_CONSOLE_ADDRESS", ":9001")
-      .withEnv("RUSTFS_CONSOLE_ENABLE", "true")
-      .waitingFor(Wait.forListeningPort())
+    val rustfs: GenericContainer<*> =
+      GenericContainer("rustfs/rustfs:1.0.1")
+        .withExposedPorts(9000, 9001)
+        .withEnv("RUSTFS_ACCESS_KEY", "minioadmin")
+        .withEnv("RUSTFS_SECRET_KEY", "minioadmin-dev")
+        .withEnv("RUSTFS_ADDRESS", ":9000")
+        .withEnv("RUSTFS_CONSOLE_ADDRESS", ":9001")
+        .withEnv("RUSTFS_CONSOLE_ENABLE", "true")
+        .waitingFor(Wait.forListeningPort())
 
     @DynamicPropertySource
     @JvmStatic
@@ -100,45 +101,62 @@ class GateJourneyIT {
 
   @Test
   fun fullGateJourney() {
-    val email = "user-" + UUID.randomUUID() + "@example.com"
+    val token = registerAndLogin()
+    setProfile(token)
+    val resumeId = uploadResume(token)
+    assertApprovalFlow(token, resumeId)
+    assertNoPendingApprovals(token)
+  }
 
-    // 1. Register + login
-    val register = rest.postForEntity(
-      "/auth/register",
-      HttpEntity(
-        mapOf("email" to email, "fullName" to "Gate User", "password" to "Passw0rd!"),
-        jsonHeaders()
-      ),
-      Map::class.java
-    )
+  /** 1. Register + login. Returns the login token. */
+  private fun registerAndLogin(): String {
+    val email = "user-" + UUID.randomUUID() + "@example.com"
+    val register =
+      rest.postForEntity(
+        "/auth/register",
+        HttpEntity(
+          mapOf("email" to email, "fullName" to "Gate User", "password" to "Passw0rd!"),
+          jsonHeaders(),
+        ),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.CREATED, register.statusCode)
     var token = register.body?.get("accessToken") as String
     assertNotNull(token)
 
-    val login = rest.postForEntity(
-      "/auth/login",
-      HttpEntity(mapOf("email" to email, "password" to "Passw0rd!"), jsonHeaders()),
-      Map::class.java
-    )
+    val login =
+      rest.postForEntity(
+        "/auth/login",
+        HttpEntity(mapOf("email" to email, "password" to "Passw0rd!"), jsonHeaders()),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.OK, login.statusCode)
     token = login.body?.get("accessToken") as String
+    return token
+  }
 
-    // 2. Profile
-    val profile = rest.exchange(
-      "/profiles/me", HttpMethod.PUT,
-      HttpEntity(
-        mapOf("headline" to "Java Developer", "location" to "Reston, VA", "workType" to "REMOTE"),
-        bearer(token)
-      ),
-      Map::class.java
-    )
+  /** 2. Profile. */
+  private fun setProfile(token: String) {
+    val profile =
+      rest.exchange(
+        "/profiles/me",
+        HttpMethod.PUT,
+        HttpEntity(
+          mapOf("headline" to "Java Developer", "location" to "Reston, VA", "workType" to "REMOTE"),
+          bearer(token),
+        ),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.OK, profile.statusCode)
     assertEquals(60, profile.body?.get("completeness"))
+  }
 
-    // 3. Resume upload (real PDF, real RustFS)
-    val file = object : ByteArrayResource(realPdfBytes()) {
-      override fun getFilename(): String = "resume.pdf"
-    }
+  /** 3. Resume upload (real PDF, real RustFS). Returns the resume id. */
+  private fun uploadResume(token: String): String {
+    val file =
+      object : ByteArrayResource(realPdfBytes()) {
+        override fun getFilename(): String = "resume.pdf"
+      }
     val parts = LinkedMultiValueMap<String, Any>()
     parts.add("file", file)
     val uploadHeaders = HttpHeaders()
@@ -149,36 +167,50 @@ class GateJourneyIT {
     assertEquals("READY", upload.body?.get("status"))
     val resumeId = upload.body?.get("id") as String
     assertNotNull(resumeId)
+    return resumeId
+  }
 
-    // 4. Approval: propose then approve
-    val propose = rest.postForEntity(
-      "/approvals",
-      HttpEntity(
-        mapOf(
-          "action" to "CREATE_APPLICATION",
-          "payload" to "{\"jobId\":\"job-1\",\"resumeId\":\"$resumeId\"}"
+  /** 4. Approval: propose then approve. */
+  private fun assertApprovalFlow(
+    token: String,
+    resumeId: String,
+  ) {
+    val propose =
+      rest.postForEntity(
+        "/approvals",
+        HttpEntity(
+          mapOf(
+            "action" to "CREATE_APPLICATION",
+            "payload" to "{\"jobId\":\"job-1\",\"resumeId\":\"$resumeId\"}",
+          ),
+          bearer(token),
         ),
-        bearer(token)
-      ),
-      Map::class.java
-    )
+        Map::class.java,
+      )
     assertEquals(HttpStatus.CREATED, propose.statusCode)
     assertEquals("PENDING", propose.body?.get("status"))
     val approvalId = propose.body?.get("id") as String
     assertNotNull(approvalId)
 
-    val approve = rest.postForEntity(
-      "/approvals/$approvalId/approve",
-      HttpEntity<Void>(bearer(token)), Map::class.java
-    )
+    val approve =
+      rest.postForEntity(
+        "/approvals/$approvalId/approve",
+        HttpEntity<Void>(bearer(token)),
+        Map::class.java,
+      )
     assertEquals(HttpStatus.OK, approve.statusCode)
     assertEquals("APPROVED", approve.body?.get("status"))
+  }
 
-    // 5. No pending approvals left
-    val pending = rest.exchange(
-      "/approvals/pending", HttpMethod.GET,
-      HttpEntity<Void>(bearer(token)), List::class.java
-    )
+  /** 5. No pending approvals left. */
+  private fun assertNoPendingApprovals(token: String) {
+    val pending =
+      rest.exchange(
+        "/approvals/pending",
+        HttpMethod.GET,
+        HttpEntity<Void>(bearer(token)),
+        List::class.java,
+      )
     assertEquals(HttpStatus.OK, pending.statusCode)
     assertTrue(pending.body?.isEmpty() ?: false)
   }

@@ -8,5 +8,5 @@ import jakarta.validation.constraints.NotBlank
  */
 data class TrackerUpdateRequest(
   @field:NotBlank val status: String,
-  val notes: String? = null
+  val notes: String? = null,
 )

@@ -93,6 +93,11 @@
     <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-jackson</artifactId><version>${jjwt.version}</version><scope>runtime</scope></dependency>
     <dependency><groupId>io.minio</groupId><artifactId>minio</artifactId><version>${minio.version}</version></dependency>
     <dependency><groupId>com.stripe</groupId><artifactId>stripe-java</artifactId><version>${stripe.version}</version></dependency>
+    <!-- Gson at compile scope: stripe-java declares it runtime-only, but
+         StripeBillingProvider catches JsonSyntaxException from
+         Webhook.constructEvent (malformed JSON), so the type must be visible
+         at compile time. Version is Spring Boot managed. -->
+    <dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId></dependency>
     <dependency><groupId>org.apache.pdfbox</groupId><artifactId>pdfbox</artifactId><version>3.0.2</version></dependency>
     <!-- Apache POI 5.3.0 — DOCX (XWPF) + legacy DOC (HWPF) for /resumes
          upload. Same version as resume-builder-service (known-good with
@@ -176,10 +181,28 @@
          EXPLAIN-based index check in ExplainHotQueriesIT would have
          been dead code. ITs need Docker (Testcontainers); run
          `mvn verify -DskipITs` on a machine without it. -->
+    <!-- Test JVMs run IPv4-only, like the Maven JVM itself (the
+         mvn-proxy wrapper exports -Djava.net.preferIPv4Stack=true via
+         MAVEN_OPTS, but surefire/failsafe forks do NOT inherit it).
+         Without it, "localhost" resolves IPv6-first and loopback HTTP
+         in tests (in-process HttpServer stubs, Testcontainers mapped
+         ports) fails with "Connection reset" where IPv6 loopback is
+         blocked. @{argLine} (late evaluation) keeps JaCoCo's agent,
+         which prepare-agent appends to the same property. -->
+    <plugin>
+      <groupId>org.apache.maven.plugins</groupId>
+      <artifactId>maven-surefire-plugin</artifactId>
+      <configuration>
+        <argLine>@{argLine} -Djava.net.preferIPv4Stack=true</argLine>
+      </configuration>
+    </plugin>
     <plugin>
       <groupId>org.apache.maven.plugins</groupId>
       <artifactId>maven-failsafe-plugin</artifactId>
       <version>3.5.2</version>
+      <configuration>
+        <argLine>@{argLine} -Djava.net.preferIPv4Stack=true</argLine>
+      </configuration>
       <executions>
         <execution>
           <goals>

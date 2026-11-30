@@ -4,6 +4,8 @@ import com.epitomejob.resumebuilder.common.exception.AgentUnavailableException
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.sun.net.httpserver.HttpServer
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -15,8 +17,6 @@ import org.springframework.web.client.RestClient
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.util.UUID
-import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 
 /**
  * Proxy tests against a real JDK HttpServer stub — no RestClient mock
@@ -24,7 +24,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
  * request body contains "force-401", or 500 for "force-500".
  */
 class CopilotProxyServiceTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
     private lateinit var stub: HttpServer
@@ -64,43 +63,49 @@ class CopilotProxyServiceTest {
     }
   }
 
-  private fun service(baseUrl: String): CopilotProxyService {
-    return CopilotProxyService(RestClient.builder().baseUrl(baseUrl).build(), ObjectMapper())
-  }
+  private fun service(baseUrl: String): CopilotProxyService =
+    CopilotProxyService(RestClient.builder().baseUrl(baseUrl).build(), ObjectMapper())
 
-  private fun requestWith(prompt: String): ObjectNode {
-    return ObjectMapper().createObjectNode().put("prompt", prompt)
-  }
+  private fun requestWith(prompt: String): ObjectNode = ObjectMapper().createObjectNode().put("prompt", prompt)
 
   @Test
   fun returnsAgentBrainJsonVerbatim() {
-    val response: ResponseEntity<String> = service("http://localhost:$stubPort")
-      .copilot(
-        UUID.randomUUID(), ObjectMapper().createObjectNode(),
-        requestWith("improve my summary"), "Bearer token"
-      )
+    val response: ResponseEntity<String> =
+      service("http://localhost:$stubPort")
+        .copilot(
+          UUID.randomUUID(),
+          ObjectMapper().createObjectNode(),
+          requestWith("improve my summary"),
+          "Bearer token",
+        )
     assertThat(response.statusCode.value()).isEqualTo(200)
     assertThat(response.body).contains("Sharpen the summary")
   }
 
   @Test
   fun forwardsAgentBrain401Verbatim() {
-    val response: ResponseEntity<String> = service("http://localhost:$stubPort")
-      .copilot(
-        UUID.randomUUID(), ObjectMapper().createObjectNode(),
-        requestWith("force-401"), "Bearer token"
-      )
+    val response: ResponseEntity<String> =
+      service("http://localhost:$stubPort")
+        .copilot(
+          UUID.randomUUID(),
+          ObjectMapper().createObjectNode(),
+          requestWith("force-401"),
+          "Bearer token",
+        )
     assertThat(response.statusCode.value()).isEqualTo(401)
     assertThat(response.body).contains("bad token")
   }
 
   @Test
   fun forwardsAgentBrain500Verbatim() {
-    val response: ResponseEntity<String> = service("http://localhost:$stubPort")
-      .copilot(
-        UUID.randomUUID(), ObjectMapper().createObjectNode(),
-        requestWith("force-500"), "Bearer token"
-      )
+    val response: ResponseEntity<String> =
+      service("http://localhost:$stubPort")
+        .copilot(
+          UUID.randomUUID(),
+          ObjectMapper().createObjectNode(),
+          requestWith("force-500"),
+          "Bearer token",
+        )
     assertThat(response.statusCode.value()).isEqualTo(500)
     assertThat(response.body).contains("COPILOT_FAILED")
   }
@@ -110,8 +115,10 @@ class CopilotProxyServiceTest {
     assertThatThrownBy {
       service("http://localhost:1")
         .copilot(
-          UUID.randomUUID(), ObjectMapper().createObjectNode(),
-          requestWith("hello"), "Bearer token"
+          UUID.randomUUID(),
+          ObjectMapper().createObjectNode(),
+          requestWith("hello"),
+          "Bearer token",
         )
     }.isInstanceOf(AgentUnavailableException::class.java)
   }

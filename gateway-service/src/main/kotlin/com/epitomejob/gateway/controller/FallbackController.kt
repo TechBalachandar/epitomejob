@@ -22,44 +22,46 @@ import reactor.core.publisher.Mono
  */
 @RestController
 class FallbackController {
-
   @RequestMapping("/fallback/backend")
   fun backendFallback(exchange: ServerWebExchange): Mono<ResponseEntity<ApiError>> =
     Mono.just(
-      ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+      ResponseEntity
+        .status(HttpStatus.SERVICE_UNAVAILABLE)
         .body(
           ApiError(
             "SERVICE_UNAVAILABLE",
             "The backend is temporarily unavailable. Please try again.",
-            traceId(exchange)
-          )
-        )
+            traceId(exchange),
+          ),
+        ),
     )
 
   @RequestMapping("/fallback/mcp")
   fun mcpFallback(exchange: ServerWebExchange): Mono<ResponseEntity<ApiError>> =
     Mono.just(
-      ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+      ResponseEntity
+        .status(HttpStatus.SERVICE_UNAVAILABLE)
         .body(
           ApiError(
             "SERVICE_UNAVAILABLE",
             "The MCP service is temporarily unavailable. Please try again.",
-            traceId(exchange)
-          )
-        )
+            traceId(exchange),
+          ),
+        ),
     )
 
   @RequestMapping("/fallback/resume-builder")
   fun resumeBuilderFallback(exchange: ServerWebExchange): Mono<ResponseEntity<ApiError>> =
     Mono.just(
-      ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+      ResponseEntity
+        .status(HttpStatus.SERVICE_UNAVAILABLE)
         .body(
           ApiError(
             "SERVICE_UNAVAILABLE",
             "The Resume Builder is temporarily unavailable. Please try again.",
-            traceId(exchange)
-          )
-        )
+            traceId(exchange),
+          ),
+        ),
     )
 
   private fun traceId(exchange: ServerWebExchange): String? =

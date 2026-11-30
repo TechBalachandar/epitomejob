@@ -28,7 +28,6 @@ import java.util.UUID
 @WebMvcTest(NotificationController::class)
 @Import(SecurityConfig::class)
 class NotificationControllerTest {
-
   companion object {
     private val USER_ID = UUID.randomUUID()
     private val NOTIFICATION_ID = UUID.randomUUID()
@@ -50,21 +49,28 @@ class NotificationControllerTest {
     whenever(jwt.parse("test-token")).thenReturn(claims)
   }
 
-  private fun dto(): NotificationDto {
-    return NotificationDto(NOTIFICATION_ID.toString(), "TRACKER_CHANGED",
-      "Application updated", "Senior Software Engineer, Backend (Java) moved to Applied.",
-      "/tracker", false, false, "2026-11-13T10:00:00Z")
-  }
+  private fun dto(): NotificationDto =
+    NotificationDto(
+      NOTIFICATION_ID.toString(),
+      "TRACKER_CHANGED",
+      "Application updated",
+      "Senior Software Engineer, Backend (Java) moved to Applied.",
+      "/tracker",
+      false,
+      false,
+      "2026-11-13T10:00:00Z",
+    )
 
   @Test
   fun getMeReturns200WithPageShape() {
     authenticate()
-    whenever(service.listMine(0, 20)).thenReturn(
-      NotificationPage(listOf(dto()), 0, 20, 1, 1))
+    whenever(service.listMine(0, 20)).thenReturn(NotificationPage(listOf(dto()), 0, 20, 1, 1))
 
-    mockMvc.perform(get("/notifications/me")
-        .header("Authorization", "Bearer test-token"))
-      .andExpect(status().isOk)
+    mockMvc
+      .perform(
+        get("/notifications/me")
+          .header("Authorization", "Bearer test-token"),
+      ).andExpect(status().isOk)
       .andExpect(jsonPath("$.content[0].id").value(NOTIFICATION_ID.toString()))
       .andExpect(jsonPath("$.content[0].type").value("TRACKER_CHANGED"))
       .andExpect(jsonPath("$.content[0].derived").value(false))
@@ -77,12 +83,13 @@ class NotificationControllerTest {
   @Test
   fun getMeForwardsPageAndSize() {
     authenticate()
-    whenever(service.listMine(1, 5)).thenReturn(
-      NotificationPage(listOf(), 1, 5, 0, 0))
+    whenever(service.listMine(1, 5)).thenReturn(NotificationPage(listOf(), 1, 5, 0, 0))
 
-    mockMvc.perform(get("/notifications/me?page=1&size=5")
-        .header("Authorization", "Bearer test-token"))
-      .andExpect(status().isOk)
+    mockMvc
+      .perform(
+        get("/notifications/me?page=1&size=5")
+          .header("Authorization", "Bearer test-token"),
+      ).andExpect(status().isOk)
     verify(service).listMine(1, 5)
   }
 
@@ -91,9 +98,11 @@ class NotificationControllerTest {
     authenticate()
     whenever(service.unreadCount()).thenReturn(2L)
 
-    mockMvc.perform(get("/notifications/unread-count")
-        .header("Authorization", "Bearer test-token"))
-      .andExpect(status().isOk)
+    mockMvc
+      .perform(
+        get("/notifications/unread-count")
+          .header("Authorization", "Bearer test-token"),
+      ).andExpect(status().isOk)
       .andExpect(jsonPath("$.unreadCount").value(2))
   }
 
@@ -101,34 +110,49 @@ class NotificationControllerTest {
   fun markReadReturns200() {
     authenticate()
     whenever(service.markRead(NOTIFICATION_ID)).thenReturn(
-      NotificationDto(NOTIFICATION_ID.toString(), "TRACKER_CHANGED",
-        "Application updated", "Senior Software Engineer, Backend (Java) moved to Applied.",
-        "/tracker", true, false, "2026-11-13T10:00:00Z"))
+      NotificationDto(
+        NOTIFICATION_ID.toString(),
+        "TRACKER_CHANGED",
+        "Application updated",
+        "Senior Software Engineer, Backend (Java) moved to Applied.",
+        "/tracker",
+        true,
+        false,
+        "2026-11-13T10:00:00Z",
+      ),
+    )
 
-    mockMvc.perform(post("/notifications/$NOTIFICATION_ID/read")
-        .header("Authorization", "Bearer test-token"))
-      .andExpect(status().isOk)
+    mockMvc
+      .perform(
+        post("/notifications/$NOTIFICATION_ID/read")
+          .header("Authorization", "Bearer test-token"),
+      ).andExpect(status().isOk)
       .andExpect(jsonPath("$.isRead").value(true))
   }
 
   @Test
   fun markReadUnknownIdIs404() {
     authenticate()
-    whenever(service.markRead(NOTIFICATION_ID)).thenThrow(
-      ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found"))
+    whenever(
+      service.markRead(NOTIFICATION_ID),
+    ).thenThrow(ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found"))
 
-    mockMvc.perform(post("/notifications/$NOTIFICATION_ID/read")
-        .header("Authorization", "Bearer test-token"))
-      .andExpect(status().isNotFound)
+    mockMvc
+      .perform(
+        post("/notifications/$NOTIFICATION_ID/read")
+          .header("Authorization", "Bearer test-token"),
+      ).andExpect(status().isNotFound)
   }
 
   @Test
   fun markReadDerivedIdIs404WithoutCallingService() {
     authenticate()
 
-    mockMvc.perform(post("/notifications/clock-14/read")
-        .header("Authorization", "Bearer test-token"))
-      .andExpect(status().isNotFound)
+    mockMvc
+      .perform(
+        post("/notifications/clock-14/read")
+          .header("Authorization", "Bearer test-token"),
+      ).andExpect(status().isNotFound)
     verify(service, never()).markRead(any())
   }
 
@@ -137,21 +161,25 @@ class NotificationControllerTest {
     authenticate()
     whenever(service.markAllRead()).thenReturn(2)
 
-    mockMvc.perform(post("/notifications/read-all")
-        .header("Authorization", "Bearer test-token"))
-      .andExpect(status().isOk)
+    mockMvc
+      .perform(
+        post("/notifications/read-all")
+          .header("Authorization", "Bearer test-token"),
+      ).andExpect(status().isOk)
       .andExpect(jsonPath("$.readCount").value(2))
   }
 
   @Test
   fun getMeWithoutTokenIsForbidden() {
-    mockMvc.perform(get("/notifications/me"))
+    mockMvc
+      .perform(get("/notifications/me"))
       .andExpect(status().isForbidden)
   }
 
   @Test
   fun readAllWithoutTokenIsForbidden() {
-    mockMvc.perform(post("/notifications/read-all"))
+    mockMvc
+      .perform(post("/notifications/read-all"))
       .andExpect(status().isForbidden)
   }
 }

@@ -80,11 +80,11 @@ Bearer token; no security-config change was needed.
 | `GET /interviews/sessions/{id}` | 404 not owner. Session becomes `COMPLETED` (with `completedAt` and `averageScore`) once every role question has an answer. |
 
 Apply flow (contract §6): the web saves a tracker entry, proposes an
-approval with `action: "APPLY_JOB"` and a JSON-string payload
-`{"jobId","resumeId","trackerId"}`, and on approval calls
-`PUT /tracker/{trackerId} {status: "APPLIED"}`. The backend never
-auto-applies; `AppConstants.Approval.ACTION_APPLY_JOB` exists for
-documentation only.
+approval with `action: "MARK_AS_APPLIED"` and a JSON-string payload
+`{"jobId","resumeId","trackerId"}`, and on approval the backend flips the
+tracker entry to APPLIED itself (F6), in the same transaction as the
+approval — the browser does not call `PUT /tracker`. The backend never
+applies for the job: `MARK_AS_APPLIED` only records that the user applied.
 
 Job providers (contract §8): `JobProvider` is the interface.
 `SeedJobProvider` (default) reads `job.jobs`. Set

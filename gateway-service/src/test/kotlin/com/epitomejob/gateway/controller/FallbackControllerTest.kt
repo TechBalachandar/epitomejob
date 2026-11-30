@@ -15,37 +15,37 @@ import reactor.test.StepVerifier
  * request's trace id through.
  */
 class FallbackControllerTest {
-
   private val controller = FallbackController()
 
   private fun exchangeWithTraceId(): MockServerWebExchange =
     MockServerWebExchange.from(
-      MockServerHttpRequest.get("/profiles/me")
+      MockServerHttpRequest
+        .get("/profiles/me")
         .header(TraceConstants.REQUEST_ID_HEADER, "trace-9")
-        .build()
+        .build(),
     )
 
   @Test
   fun backendFallbackIs503WithApiError() {
-    StepVerifier.create(controller.backendFallback(exchangeWithTraceId()))
+    StepVerifier
+      .create(controller.backendFallback(exchangeWithTraceId()))
       .assertNext { response ->
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.statusCode)
         assertEquals("SERVICE_UNAVAILABLE", response.body?.code)
         assertTrue(response.body?.message?.contains("backend") == true)
         assertEquals("trace-9", response.body?.traceId)
-      }
-      .verifyComplete()
+      }.verifyComplete()
   }
 
   @Test
   fun mcpFallbackIs503WithApiError() {
-    StepVerifier.create(controller.mcpFallback(exchangeWithTraceId()))
+    StepVerifier
+      .create(controller.mcpFallback(exchangeWithTraceId()))
       .assertNext { response ->
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.statusCode)
         assertEquals("SERVICE_UNAVAILABLE", response.body?.code)
         assertTrue(response.body?.message?.contains("MCP") == true)
         assertEquals("trace-9", response.body?.traceId)
-      }
-      .verifyComplete()
+      }.verifyComplete()
   }
 }

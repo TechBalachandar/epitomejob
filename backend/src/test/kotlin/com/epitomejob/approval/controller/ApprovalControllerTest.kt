@@ -3,9 +3,9 @@ package com.epitomejob.approval.controller
 import com.epitomejob.approval.model.Approval
 import com.epitomejob.approval.service.ApprovalService
 import com.epitomejob.common.security.SecurityConfig
-import com.epitomejob.identity.service.JwtService
 import com.epitomejob.identity.model.Role
 import com.epitomejob.identity.model.User
+import com.epitomejob.identity.service.JwtService
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
@@ -26,21 +26,20 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 import java.util.UUID
 
-
 @TestConfiguration
 class RealJwtTestConfig {
   @Bean
-  fun jwtService(): JwtService = JwtService(
-    "test-secret-that-is-at-least-32-chars-long!!",
-    3600000L,
-    7200000L
-  )
+  fun jwtService(): JwtService =
+    JwtService(
+      "test-secret-that-is-at-least-32-chars-long!!",
+      3600000L,
+      7200000L,
+    )
 }
 
 @WebMvcTest(ApprovalController::class, ApprovalSseController::class)
 @Import(SecurityConfig::class, RealJwtTestConfig::class)
 class ApprovalControllerTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
     private val APPROVAL_ID: UUID = UUID.randomUUID()
@@ -65,10 +64,14 @@ class ApprovalControllerTest {
   }
 
   private fun approval(status: String): Approval {
-    val approval = Approval(
-      USER_ID, "CREATE_APPLICATION", "{\"jobId\":\"job-1\"}",
-      "token-hash", Instant.now().plusSeconds(3600L)
-    )
+    val approval =
+      Approval(
+        USER_ID,
+        "CREATE_APPLICATION",
+        "{\"jobId\":\"job-1\"}",
+        "token-hash",
+        Instant.now().plusSeconds(3600L),
+      )
     approval.status = status
     return approval
   }
@@ -78,13 +81,13 @@ class ApprovalControllerTest {
     authenticate()
     whenever(service.propose(any(), any())).thenReturn(approval("PENDING"))
 
-    mockMvc.perform(
-      post("/approvals")
-        .header("Authorization", "Bearer $authToken")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"action":"CREATE_APPLICATION","payload":"{\"jobId\":\"job-1\"}"}""")
-    )
-      .andExpect(status().isCreated())
+    mockMvc
+      .perform(
+        post("/approvals")
+          .header("Authorization", "Bearer $authToken")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("""{"action":"CREATE_APPLICATION","payload":"{\"jobId\":\"job-1\"}"}"""),
+      ).andExpect(status().isCreated())
       .andExpect(jsonPath("$.status").value("PENDING"))
       .andExpect(jsonPath("$.tokenHash").doesNotExist())
   }
@@ -93,13 +96,13 @@ class ApprovalControllerTest {
   fun proposeWithBlankActionReturns400() {
     authenticate()
 
-    mockMvc.perform(
-      post("/approvals")
-        .header("Authorization", "Bearer $authToken")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"action":"","payload":"{}"}""")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        post("/approvals")
+          .header("Authorization", "Bearer $authToken")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("""{"action":"","payload":"{}"}"""),
+      ).andExpect(status().isBadRequest())
   }
 
   @Test
@@ -107,11 +110,11 @@ class ApprovalControllerTest {
     authenticate()
     whenever(service.decide(APPROVAL_ID, true)).thenReturn(approval("APPROVED"))
 
-    mockMvc.perform(
-      post("/approvals/$APPROVAL_ID/approve")
-        .header("Authorization", "Bearer $authToken")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        post("/approvals/$APPROVAL_ID/approve")
+          .header("Authorization", "Bearer $authToken"),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$.status").value("APPROVED"))
   }
 
@@ -120,11 +123,11 @@ class ApprovalControllerTest {
     authenticate()
     whenever(service.decide(APPROVAL_ID, false)).thenReturn(approval("REJECTED"))
 
-    mockMvc.perform(
-      post("/approvals/$APPROVAL_ID/reject")
-        .header("Authorization", "Bearer $authToken")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        post("/approvals/$APPROVAL_ID/reject")
+          .header("Authorization", "Bearer $authToken"),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$.status").value("REJECTED"))
   }
 
@@ -133,11 +136,11 @@ class ApprovalControllerTest {
     authenticate()
     whenever(service.pendingMine()).thenReturn(listOf(approval("PENDING")))
 
-    mockMvc.perform(
-      get("/approvals/pending")
-        .header("Authorization", "Bearer $authToken")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        get("/approvals/pending")
+          .header("Authorization", "Bearer $authToken"),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$[0].status").value("PENDING"))
   }
 
@@ -146,13 +149,14 @@ class ApprovalControllerTest {
     authenticate()
     whenever(service.pendingMine()).thenReturn(listOf(approval("PENDING")))
 
-    val result = mockMvc.perform(
-      get("/approvals/stream")
-        .header("Authorization", "Bearer $authToken")
-    )
-      .andExpect(status().isOk())
-      .andExpect(request().asyncStarted())
-      .andReturn()
+    val result =
+      mockMvc
+        .perform(
+          get("/approvals/stream")
+            .header("Authorization", "Bearer $authToken"),
+        ).andExpect(status().isOk())
+        .andExpect(request().asyncStarted())
+        .andReturn()
 
     // The controller sends the event synchronously, so the async result is
     // already complete. Do NOT call asyncDispatch() here: MockMvc's dispatch
@@ -162,13 +166,14 @@ class ApprovalControllerTest {
     result.getAsyncResult(2000)
     assertTrue(
       result.response.contentAsString.contains("pending"),
-      "SSE event should carry the pending list, was: " + result.response.contentAsString
+      "SSE event should carry the pending list, was: " + result.response.contentAsString,
     )
   }
 
   @Test
   fun approveWithoutTokenIsForbidden() {
-    mockMvc.perform(post("/approvals/$APPROVAL_ID/approve"))
+    mockMvc
+      .perform(post("/approvals/$APPROVAL_ID/approve"))
       .andExpect(status().isForbidden())
   }
 }

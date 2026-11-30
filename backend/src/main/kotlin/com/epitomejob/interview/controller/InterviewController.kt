@@ -22,10 +22,13 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/interviews")
-class InterviewController(private val service: InterviewService) {
-
+class InterviewController(
+  private val service: InterviewService,
+) {
   @GetMapping("/questions")
-  fun questions(@RequestParam(required = false) jobId: UUID?): List<QuestionDto> {
+  fun questions(
+    @RequestParam(required = false) jobId: UUID?,
+  ): List<QuestionDto> {
     if (jobId == null) {
       throw ResponseStatusException(HttpStatus.BAD_REQUEST, AppConstants.Errors.JOB_ID_REQUIRED)
     }
@@ -33,22 +36,21 @@ class InterviewController(private val service: InterviewService) {
   }
 
   @PostMapping("/sessions")
-  fun createSession(@Valid @RequestBody req: CreateSessionRequest): ResponseEntity<SessionDto> {
-    return ResponseEntity.status(HttpStatus.CREATED).body(service.createSession(req.jobId))
-  }
+  fun createSession(
+    @Valid @RequestBody req: CreateSessionRequest,
+  ): ResponseEntity<SessionDto> = ResponseEntity.status(HttpStatus.CREATED).body(service.createSession(req.jobId))
 
   @PostMapping("/sessions/{id}/answers")
-  fun submitAnswer(@PathVariable id: UUID, @Valid @RequestBody req: AnswerRequest): AnswerDto {
-    return service.submitAnswer(id, req.questionId, req.answerText)
-  }
+  fun submitAnswer(
+    @PathVariable id: UUID,
+    @Valid @RequestBody req: AnswerRequest,
+  ): AnswerDto = service.submitAnswer(id, req.questionId, req.answerText)
 
   @GetMapping("/sessions/me")
-  fun listMine(): List<SessionDto> {
-    return service.listMine()
-  }
+  fun listMine(): List<SessionDto> = service.listMine()
 
   @GetMapping("/sessions/{id}")
-  fun getSession(@PathVariable id: UUID): SessionDto {
-    return service.getSession(id)
-  }
+  fun getSession(
+    @PathVariable id: UUID,
+  ): SessionDto = service.getSession(id)
 }

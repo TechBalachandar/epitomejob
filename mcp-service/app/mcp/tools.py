@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from app.java_client import JavaClient, JavaClientError
+from app.java_client import JavaClient, JavaClientError, JobSummary, Profile
 from app.llm import OllamaClient
 from app.rag.store import RagChunk, RagStore
 
@@ -32,9 +32,7 @@ logger = logging.getLogger(__name__)
 # ProfileUpdateRequest fields, verified against the W2 Java tree
 # (ProfileUpdateRequest: headline, summary, location, workType,
 # salaryMin, salaryMax — all optional, null means "leave unchanged").
-PROFILE_FIELDS: frozenset[str] = frozenset(
-    {"headline", "summary", "location", "workType", "salaryMin", "salaryMax"}
-)
+PROFILE_FIELDS: frozenset[str] = frozenset({"headline", "summary", "location", "workType", "salaryMin", "salaryMax"})
 
 MAX_TEXT_PREVIEW = 4000
 MAX_DRAFT_PREVIEW = 500
@@ -53,7 +51,7 @@ class ToolContext:
     user_id: str
 
 
-def _trim_job(job: dict[str, object]) -> dict[str, object]:
+def _trim_job(job: JobSummary) -> dict[str, object]:
     """Trimmed JobDto per contract §4 (search_jobs return shape)."""
     return {
         "id": job.get("id"),
@@ -80,8 +78,11 @@ async def search_jobs(
     if limit < 1 or limit > 20:
         raise ToolError(f"limit must be between 1 and 20, got {limit}")
     jobs = await ctx.java.list_jobs(
-        query=query, location=location, work_type=work_type,
-        sponsors_h1b=sponsors_h1b, size=limit,
+        query=query,
+        location=location,
+        work_type=work_type,
+        sponsors_h1b=sponsors_h1b,
+        size=limit,
     )
     return [_trim_job(job) for job in jobs[:limit]]
 
@@ -121,12 +122,7 @@ async def ask_docs(ctx: ToolContext, query: str, top_k: int = 5) -> dict[str, ob
         logger.warning("ask_docs: Ollama embeddings down — returning no chunks")
         return {"chunks": []}
     chunks: list[RagChunk] = ctx.store.query_hybrid(query, embeddings[0], top_k=top_k)
-    return {
-        "chunks": [
-            {"docId": c.doc_id, "text": c.text, "score": c.score, "source": c.source}
-            for c in chunks
-        ]
-    }
+    return {"chunks": [{"docId": c.doc_id, "text": c.text, "score": c.score, "source": c.source} for c in chunks]}
 
 
 async def update_profile(ctx: ToolContext, fields: dict[str, object]) -> dict[str, object]:
@@ -138,10 +134,7 @@ async def update_profile(ctx: ToolContext, fields: dict[str, object]) -> dict[st
         raise ToolError("fields must be a non-empty object")
     unknown = sorted(set(fields) - PROFILE_FIELDS)
     if unknown:
-        raise ToolError(
-            f"unknown profile field(s): {', '.join(unknown)}; "
-            f"allowed: {', '.join(sorted(PROFILE_FIELDS))}"
-        )
+        raise ToolError(f"unknown profile field(s): {', '.join(unknown)}; allowed: {', '.join(sorted(PROFILE_FIELDS))}")
     for key in ("salaryMin", "salaryMax"):
         if key in fields:
             value = fields[key]
@@ -163,9 +156,7 @@ async def _latest_resume_id(ctx: ToolContext) -> str | None:
     return str(chosen.get("id")) if chosen.get("id") else None
 
 
-async def draft_application(
-    ctx: ToolContext, job_id: str, resume_id: str | None = None
-) -> dict[str, object]:
+async def draft_application(ctx: ToolContext, job_id: str, resume_id: str | None = None) -> dict[str, object]:
     """LLM drafts application text grounded in resume + job + profile, then
     proposes Java approval DRAFT_APPLICATION. Never writes directly."""
     if not job_id or not str(job_id).strip():
@@ -181,10 +172,10 @@ async def draft_application(
         resume_text = str(doc.get("text", "") or "")
     except JavaClientError as exc:
         logger.warning("draft_application: resume text unavailable: %s", exc)
-    profile: dict[str, object] = {}
+    profile: Profile = {}
     try:
         profile = await ctx.java.get_profile()
-    except Exception as exc:  # noqa: BLE001 - profile is nice-to-have here
+    except Exception as exc:  # profile is nice-to-have here
         logger.warning("draft_application: profile unavailable: %s", exc)
     draft = await ctx.llm.chat(
         [
@@ -227,10 +218,8 @@ async def draft_application(
     }
 
 
-async def apply_to_job(
-    ctx: ToolContext, job_id: str, resume_id: str | None = None
-) -> dict[str, object]:
-    """Proposes Java approval APPLY_JOB. NEVER applies directly.
+async def apply_to_job(ctx: ToolContext, job_id: str, resume_id: str | None = None) -> dict[str, object]:
+    """Proposes Java approval MARK_AS_APPLIED. NEVER applies directly.
     No blind auto-apply, ever."""
     if not job_id or not str(job_id).strip():
         raise ToolError("jobId is required")
@@ -238,7 +227,5 @@ async def apply_to_job(
     resolved_resume = resume_id or await _latest_resume_id(ctx)
     if not resolved_resume:
         raise ToolError("no resume found — upload a resume before applying")
-    approval = await ctx.java.propose_approval(
-        "APPLY_JOB", {"jobId": job_id, "resumeId": str(resolved_resume)}
-    )
+    approval = await ctx.java.propose_approval("MARK_AS_APPLIED", {"jobId": job_id, "resumeId": str(resolved_resume)})
     return {"status": "proposed", "approvalId": approval.get("id")}

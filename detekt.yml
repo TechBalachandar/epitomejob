@@ -1,0 +1,20 @@
+# EpitomeJob detekt config (Gate 3, 2026-11-29). detekt 1.23.8.
+# CI runs detekt from the repo root (see .github/workflows/ci.yml):
+#   detekt-cli --build-upon-default-config --input backend/src,... \
+#     --config detekt.yml
+# Note: --build-upon-default-config is a CLI flag in detekt 1.23, not a
+# key in this file — every rule not mentioned here keeps its detekt
+# default, and only deliberate deviations are listed below, each with
+# its reason. Do not add per-rule allow-lists to hide findings:
+# pre-existing violations are counted (see the Gate 3a report) and fixed
+# by a follow-up, not suppressed here.
+config:
+  validation: true
+  warningsAsErrors: false
+
+style:
+  MaxLineLength:
+    # Line length is already enforced by ktlint (max_line_length = 120 in
+    # .editorconfig). Keeping detekt's copy would double-report the same
+    # lines in two tools.
+    active: false

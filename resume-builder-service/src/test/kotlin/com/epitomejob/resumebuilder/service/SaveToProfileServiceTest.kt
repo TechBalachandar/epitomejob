@@ -6,6 +6,8 @@ import com.epitomejob.resumebuilder.model.ResumeDocument
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpServer
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -14,8 +16,6 @@ import org.springframework.web.server.ResponseStatusException
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.util.UUID
-import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 
 /**
  * Save-to-profile tests against a real JDK HttpServer stub for POST
@@ -25,7 +25,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
  * accepts PDF only — so the stub's canned response describes a PDF file.
  */
 class SaveToProfileServiceTest {
-
   companion object {
     private val RESUME_ID: UUID = UUID.randomUUID()
     private lateinit var stub: HttpServer
@@ -38,9 +37,10 @@ class SaveToProfileServiceTest {
       stub.createContext("/resumes") { exchange ->
         val body = String(exchange.requestBody.readAllBytes(), StandardCharsets.UTF_8)
         var status = 201
-        var response = "{\"id\":\"" + RESUME_ID + "\",\"fileName\":\"ada-resume.pdf\"," +
-          "\"fileType\":\"pdf\",\"fileSize\":123,\"status\":\"READY\"," +
-          "\"createdAt\":\"2026-11-14T00:00:00Z\",\"label\":\"Android Developer\"}"
+        var response =
+          "{\"id\":\"" + RESUME_ID + "\",\"fileName\":\"ada-resume.pdf\"," +
+            "\"fileType\":\"pdf\",\"fileSize\":123,\"status\":\"READY\"," +
+            "\"createdAt\":\"2026-11-14T00:00:00Z\",\"label\":\"Android Developer\"}"
         if (body.contains("bad-label")) {
           status = 400
           response = "{\"code\":\"BAD_REQUEST\",\"message\":\"Phase 0 accepts PDF only (DOCX comes in Phase 3)\"}"
@@ -65,26 +65,27 @@ class SaveToProfileServiceTest {
     val mapper = ObjectMapper()
     return SaveToProfileService(
       RestClient.builder().baseUrl(baseUrl).build(),
-      ExportService(TemplateService(mapper)), mapper
+      ExportService(TemplateService(mapper)),
+      mapper,
     )
   }
 
-  private fun doc(): ResumeDocument {
-    return ResumeDocument(
-      UUID.randomUUID(), "Ada Resume", "modern",
+  private fun doc(): ResumeDocument =
+    ResumeDocument(
+      UUID.randomUUID(),
+      "Ada Resume",
+      "modern",
       "{\"contact\":{\"fullName\":\"Ada Lovelace\"},\"summary\":\"\",\"experience\":[]," +
-        "\"education\":[],\"skills\":[],\"rawText\":\"\"}"
+        "\"education\":[],\"skills\":[],\"rawText\":\"\"}",
     )
-  }
 
-  private fun state(): JsonNode {
-    return ObjectMapper().readTree(doc().state)
-  }
+  private fun state(): JsonNode = ObjectMapper().readTree(doc().state)
 
   @Test
   fun returnsTheMonolithResumeId() {
-    val response: SaveToProfileResponse = service("http://localhost:$stubPort")
-      .saveToProfile(doc(), state(), "Android Developer", "Bearer token")
+    val response: SaveToProfileResponse =
+      service("http://localhost:$stubPort")
+        .saveToProfile(doc(), state(), "Android Developer", "Bearer token")
     assertThat(response.resumeId).isEqualTo(RESUME_ID)
     assertThat(response.label).isEqualTo("Android Developer")
   }
@@ -94,10 +95,9 @@ class SaveToProfileServiceTest {
     assertThatThrownBy {
       service("http://localhost:$stubPort")
         .saveToProfile(doc(), state(), "bad-label", "Bearer token")
+    }.isInstanceOfSatisfying(ResponseStatusException::class.java) { ex ->
+      assertThat(ex.statusCode.value()).isEqualTo(400)
     }
-      .isInstanceOfSatisfying(ResponseStatusException::class.java) { ex ->
-        assertThat(ex.statusCode.value()).isEqualTo(400)
-      }
   }
 
   @Test
@@ -105,10 +105,9 @@ class SaveToProfileServiceTest {
     assertThatThrownBy {
       service("http://localhost:$stubPort")
         .saveToProfile(doc(), state(), "  ", "Bearer token")
+    }.isInstanceOfSatisfying(ResponseStatusException::class.java) { ex ->
+      assertThat(ex.statusCode.value()).isEqualTo(400)
     }
-      .isInstanceOfSatisfying(ResponseStatusException::class.java) { ex ->
-        assertThat(ex.statusCode.value()).isEqualTo(400)
-      }
   }
 
   @Test

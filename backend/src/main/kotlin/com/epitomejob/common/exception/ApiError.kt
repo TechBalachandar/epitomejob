@@ -8,4 +8,8 @@ package com.epitomejob.common.exception
  * a `ResponseStatusException` reason may be absent and the MDC trace id may
  * be unset — where the Java record accepted nulls at runtime.
  */
-data class ApiError(val code: String, val message: String?, val traceId: String?)
+data class ApiError(
+  val code: String,
+  val message: String?,
+  val traceId: String?,
+)

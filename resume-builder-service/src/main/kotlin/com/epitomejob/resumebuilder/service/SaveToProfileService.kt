@@ -37,47 +37,82 @@ class SaveToProfileService(
   // agentBrainRestClient bean.
   private val javaBackendRestClient: RestClient,
   private val export: ExportService,
-  private val mapper: ObjectMapper
+  private val mapper: ObjectMapper,
 ) {
+  companion object {
+    /** The monolith validates the label as 1–80 chars. */
+    private const val MAX_LABEL_LENGTH = 80
+  }
 
-  fun saveToProfile(doc: ResumeDocument, state: JsonNode,
-      label: String?, authorization: String): SaveToProfileResponse {
-    val cleanLabel = label?.trim()
-    if (cleanLabel == null || cleanLabel.isEmpty() || cleanLabel.length > 80) {
-      throw ResponseStatusException(HttpStatus.BAD_REQUEST, AppConstants.Errors.INVALID_LABEL)
-    }
+  fun saveToProfile(
+    doc: ResumeDocument,
+    state: JsonNode,
+    label: String?,
+    authorization: String,
+  ): SaveToProfileResponse {
+    val cleanLabel = validateLabel(label)
     val pdf = export.exportPdf(doc.templateId, state)
     val fileName = slug(doc.title) + ".pdf"
     val body: MultiValueMap<String, Any> = LinkedMultiValueMap()
-    body.add(AppConstants.Downstream.MULTIPART_FILE_FIELD, object : ByteArrayResource(pdf) {
-      override fun getFilename(): String {
-        return fileName
-      }
-    })
+    body.add(
+      AppConstants.Downstream.MULTIPART_FILE_FIELD,
+      object : ByteArrayResource(pdf) {
+        override fun getFilename(): String = fileName
+      },
+    )
     body.add(AppConstants.Downstream.MULTIPART_LABEL_FIELD, cleanLabel)
-    try {
-      val responseBody = javaBackendRestClient.post()
+    val responseBody =
+      runCatching {
+        javaBackendRestClient
+          .post()
           .uri(AppConstants.Downstream.RESUMES_PATH)
           .header(AppConstants.Http.AUTHORIZATION_HEADER, authorization)
           .contentType(MediaType.MULTIPART_FORM_DATA)
           .body(body)
           .retrieve()
           .body(String::class.java)
-      val json = mapper.readTree(responseBody)
-      val resumeId = UUID.fromString(json.path("id").asText())
-      return SaveToProfileResponse(resumeId, cleanLabel)
-    } catch (ex: HttpStatusCodeException) {
-      // The monolith's status + body (e.g. its PDF-only 400) pass through.
-      throw ResponseStatusException(ex.statusCode, ex.responseBodyAsString)
-    } catch (ex: ResourceAccessException) {
-      throw AgentUnavailableException(AppConstants.Errors.BACKEND_UNAVAILABLE_MESSAGE, ex)
-    } catch (ex: ResponseStatusException) {
-      throw ex
-    } catch (ex: Exception) {
-      throw ResponseStatusException(HttpStatus.BAD_GATEWAY,
-          AppConstants.Errors.BACKEND_UNAVAILABLE_MESSAGE, ex)
-    }
+      }.getOrElse { throw uploadError(it) }
+    val resumeId =
+      runCatching {
+        UUID.fromString(mapper.readTree(responseBody).path("id").asText())
+      }.getOrElse { throw uploadError(it) }
+    return SaveToProfileResponse(resumeId, cleanLabel)
   }
+
+  /** A non-empty label within the monolith's limit, or a 400. */
+  private fun validateLabel(label: String?): String {
+    val cleanLabel = label?.trim()
+    if (cleanLabel == null || cleanLabel.isEmpty() || cleanLabel.length > MAX_LABEL_LENGTH) {
+      throw ResponseStatusException(HttpStatus.BAD_REQUEST, AppConstants.Errors.INVALID_LABEL)
+    }
+    return cleanLabel
+  }
+
+  /** Maps an upload/parse failure to the error the endpoint reports. */
+  private fun uploadError(e: Throwable): RuntimeException =
+    when (e) {
+      is HttpStatusCodeException -> {
+        // The monolith's status + body (e.g. its PDF-only 400) pass through.
+        ResponseStatusException(e.statusCode, e.responseBodyAsString)
+      }
+
+      is ResourceAccessException -> {
+        AgentUnavailableException(AppConstants.Errors.BACKEND_UNAVAILABLE_MESSAGE, e)
+      }
+
+      is ResponseStatusException -> {
+        e
+      }
+
+      else -> {
+        // Malformed backend response or any other RestClient failure.
+        ResponseStatusException(
+          HttpStatus.BAD_GATEWAY,
+          AppConstants.Errors.BACKEND_UNAVAILABLE_MESSAGE,
+          e,
+        )
+      }
+    }
 
   private fun slug(title: String): String {
     val slug = title.lowercase().replace("[^a-z0-9]+".toRegex(), "-").replace("^-|-\$".toRegex(), "")

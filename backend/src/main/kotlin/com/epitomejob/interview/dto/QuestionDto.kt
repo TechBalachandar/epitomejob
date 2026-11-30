@@ -8,13 +8,11 @@ data class QuestionDto(
   val id: UUID,
   val text: String,
   val category: String,
-  val role: String
+  val role: String,
 ) {
-
   companion object {
     @JvmStatic
-    fun from(question: Question): QuestionDto {
-      return QuestionDto(question.id, question.text, question.category, question.role)
-    }
+    fun from(question: Question): QuestionDto =
+      QuestionDto(question.id, question.text, question.category, question.role)
   }
 }

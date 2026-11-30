@@ -1,9 +1,9 @@
 package com.epitomejob.interview.controller
 
 import com.epitomejob.common.security.SecurityConfig
-import com.epitomejob.identity.service.JwtService
 import com.epitomejob.identity.model.Role
 import com.epitomejob.identity.model.User
+import com.epitomejob.identity.service.JwtService
 import com.epitomejob.interview.dto.AnswerDto
 import com.epitomejob.interview.dto.QuestionDto
 import com.epitomejob.interview.dto.SessionDto
@@ -29,21 +29,20 @@ import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
 import java.util.UUID
 
-
 @TestConfiguration
 class RealJwtTestConfig {
   @Bean
-  fun jwtService(): JwtService = JwtService(
-    "test-secret-that-is-at-least-32-chars-long!!",
-    3600000L,
-    7200000L
-  )
+  fun jwtService(): JwtService =
+    JwtService(
+      "test-secret-that-is-at-least-32-chars-long!!",
+      3600000L,
+      7200000L,
+    )
 }
 
 @WebMvcTest(InterviewController::class)
 @Import(SecurityConfig::class, RealJwtTestConfig::class)
 class InterviewControllerTest {
-
   companion object {
     private val USER_ID: UUID = UUID.randomUUID()
     private val JOB_ID: UUID = UUID.randomUUID()
@@ -69,27 +68,32 @@ class InterviewControllerTest {
     authToken = jwtService.generateAccess(user)
   }
 
-  private fun sessionDto(): SessionDto {
-    return SessionDto(
-      SESSION_ID, JOB_ID, "Senior Software Engineer, Backend (Java)",
-      "IN_PROGRESS", Instant.now(), null, emptyList(), null
+  private fun sessionDto(): SessionDto =
+    SessionDto(
+      SESSION_ID,
+      JOB_ID,
+      "Senior Software Engineer, Backend (Java)",
+      "IN_PROGRESS",
+      Instant.now(),
+      null,
+      emptyList(),
+      null,
     )
-  }
 
   @Test
   fun questionsReturnsRoleQuestions() {
     authenticate()
     whenever(service.questionsForJob(JOB_ID)).thenReturn(
       listOf(
-        QuestionDto(QUESTION_ID, "Explain REST APIs.", "Technical", "Backend")
-      )
+        QuestionDto(QUESTION_ID, "Explain REST APIs.", "Technical", "Backend"),
+      ),
     )
 
-    mockMvc.perform(
-      get("/interviews/questions?jobId=$JOB_ID")
-        .header("Authorization", "Bearer $authToken")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        get("/interviews/questions?jobId=$JOB_ID")
+          .header("Authorization", "Bearer $authToken"),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$[0].category").value("Technical"))
   }
 
@@ -97,11 +101,11 @@ class InterviewControllerTest {
   fun questionsWithoutJobIdIs400() {
     authenticate()
 
-    mockMvc.perform(
-      get("/interviews/questions")
-        .header("Authorization", "Bearer $authToken")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        get("/interviews/questions")
+          .header("Authorization", "Bearer $authToken"),
+      ).andExpect(status().isBadRequest())
   }
 
   @Test
@@ -109,34 +113,39 @@ class InterviewControllerTest {
     authenticate()
     whenever(service.createSession(JOB_ID)).thenReturn(sessionDto())
 
-    mockMvc.perform(
-      post("/interviews/sessions")
-        .header("Authorization", "Bearer $authToken")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"jobId\":\"$JOB_ID\"}")
-    )
-      .andExpect(status().isCreated())
+    mockMvc
+      .perform(
+        post("/interviews/sessions")
+          .header("Authorization", "Bearer $authToken")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"jobId\":\"$JOB_ID\"}"),
+      ).andExpect(status().isCreated())
       .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
   }
 
   @Test
   fun submitAnswerReturnsAnswer() {
     authenticate()
-    val answer = AnswerDto(
-      UUID.randomUUID(), QUESTION_ID, "Explain REST APIs.",
-      "My answer.", AnswerDto.AnswerScores(7, 8, 6, 9), 75,
-      listOf("Strongly relevant to the question.")
-    )
+    val answer =
+      AnswerDto(
+        UUID.randomUUID(),
+        QUESTION_ID,
+        "Explain REST APIs.",
+        "My answer.",
+        AnswerDto.AnswerScores(7, 8, 6, 9),
+        75,
+        listOf("Strongly relevant to the question."),
+      )
     whenever(service.submitAnswer(eq(SESSION_ID), eq(QUESTION_ID), any()))
       .thenReturn(answer)
 
-    mockMvc.perform(
-      post("/interviews/sessions/$SESSION_ID/answers")
-        .header("Authorization", "Bearer $authToken")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"questionId\":\"$QUESTION_ID\",\"answerText\":\"My answer.\"}")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        post("/interviews/sessions/$SESSION_ID/answers")
+          .header("Authorization", "Bearer $authToken")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"questionId\":\"$QUESTION_ID\",\"answerText\":\"My answer.\"}"),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$.overallScore").value(75))
       .andExpect(jsonPath("$.scores.relevance").value(8))
   }
@@ -145,13 +154,13 @@ class InterviewControllerTest {
   fun submitEmptyAnswerIs400() {
     authenticate()
 
-    mockMvc.perform(
-      post("/interviews/sessions/$SESSION_ID/answers")
-        .header("Authorization", "Bearer $authToken")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"questionId\":\"$QUESTION_ID\",\"answerText\":\"  \"}")
-    )
-      .andExpect(status().isBadRequest())
+    mockMvc
+      .perform(
+        post("/interviews/sessions/$SESSION_ID/answers")
+          .header("Authorization", "Bearer $authToken")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"questionId\":\"$QUESTION_ID\",\"answerText\":\"  \"}"),
+      ).andExpect(status().isBadRequest())
   }
 
   @Test
@@ -159,11 +168,11 @@ class InterviewControllerTest {
     authenticate()
     whenever(service.getSession(SESSION_ID)).thenReturn(sessionDto())
 
-    mockMvc.perform(
-      get("/interviews/sessions/$SESSION_ID")
-        .header("Authorization", "Bearer $authToken")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        get("/interviews/sessions/$SESSION_ID")
+          .header("Authorization", "Bearer $authToken"),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$.jobTitle").value("Senior Software Engineer, Backend (Java)"))
   }
 
@@ -173,11 +182,11 @@ class InterviewControllerTest {
     whenever(service.getSession(SESSION_ID))
       .thenThrow(ResponseStatusException(HttpStatus.NOT_FOUND, "Interview session not found"))
 
-    mockMvc.perform(
-      get("/interviews/sessions/$SESSION_ID")
-        .header("Authorization", "Bearer $authToken")
-    )
-      .andExpect(status().isNotFound())
+    mockMvc
+      .perform(
+        get("/interviews/sessions/$SESSION_ID")
+          .header("Authorization", "Bearer $authToken"),
+      ).andExpect(status().isNotFound())
   }
 
   @Test
@@ -185,11 +194,11 @@ class InterviewControllerTest {
     authenticate()
     whenever(service.listMine()).thenReturn(listOf(sessionDto()))
 
-    mockMvc.perform(
-      get("/interviews/sessions/me")
-        .header("Authorization", "Bearer $authToken")
-    )
-      .andExpect(status().isOk())
+    mockMvc
+      .perform(
+        get("/interviews/sessions/me")
+          .header("Authorization", "Bearer $authToken"),
+      ).andExpect(status().isOk())
       .andExpect(jsonPath("$[0].status").value("IN_PROGRESS"))
   }
 }

@@ -7,5 +7,6 @@ import java.util.UUID
 
 interface RefreshTokenRepository : JpaRepository<RefreshToken, UUID> {
   fun findByTokenHash(tokenHash: String): Optional<RefreshToken>
+
   fun findByUserIdAndRevokedFalse(userId: UUID): List<RefreshToken>
 }

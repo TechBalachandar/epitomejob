@@ -15,42 +15,35 @@ import java.util.UUID
  * column, comma-separated (see [AppConstants.Job.SKILLS_SEPARATOR]);
  * no skill in the seed data contains a comma.
  */
+@Suppress(
+  "LongParameterList", // JPA entity: the constructor maps 1:1 to the jobs row.
+)
 @Entity
 @Table(name = "jobs", schema = "job")
 class Job(
   @field:Column(nullable = false)
   var title: String,
-
   @field:Column(nullable = false)
   var company: String,
-
   @field:Column(nullable = false)
   var location: String,
-
   @field:Column(nullable = false)
   var workType: String,
-
   var salaryMin: Int?,
-
   var salaryMax: Int?,
-
   // Explicit column name: Spring's naming rule inserts '_' before an
   // uppercase letter only when the next char is lowercase. In
   // "sponsorsH1b" the 'H' is followed by the digit '1', so Hibernate
   // expects "sponsorsh1b", but the V3 migration created "sponsors_h1b".
   @field:Column(name = "sponsors_h1b", nullable = false)
   var sponsorsH1b: Boolean,
-
   skills: List<String>?,
-
   @field:Column(columnDefinition = "TEXT")
   var summary: String?,
-
   @field:Column(nullable = false)
   var role: String,
-
   @field:Column(nullable = false)
-  var postedAt: Instant
+  var postedAt: Instant,
 ) {
   @field:Id
   var id: UUID = UUID.randomUUID()
@@ -80,7 +73,8 @@ class Job(
     set(value) {
       if (value != null && !value.startsWith("http://") && !value.startsWith("https://")) {
         throw ResponseStatusException(
-          HttpStatus.BAD_REQUEST, AppConstants.Errors.INVALID_JOB_SOURCE_URL
+          HttpStatus.BAD_REQUEST,
+          AppConstants.Errors.INVALID_JOB_SOURCE_URL,
         )
       }
       field = value
@@ -95,7 +89,8 @@ class Job(
       if (skillsCsv.isBlank()) {
         return emptyList()
       }
-      return skillsCsv.split(AppConstants.Job.SKILLS_SEPARATOR)
+      return skillsCsv
+        .split(AppConstants.Job.SKILLS_SEPARATOR)
         .map { it.trim() }
         .filter { it.isNotEmpty() }
     }

@@ -13,7 +13,7 @@ def _ollama_up() -> bool:
 
         resp = httpx.get(f"{settings.ollama_base_url}/api/tags", timeout=2.0, trust_env=False)
         return resp.status_code == 200
-    except Exception:  # noqa: BLE001
+    except Exception:
         return False
 
 
@@ -22,9 +22,7 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):  # type: igno
     passed = len(stats.get("passed", []))
     failed = len(stats.get("failed", []))
     skipped = len(stats.get("skipped", []))
-    judge_skipped = [
-        r for r in stats.get("skipped", []) if "judge" in str(getattr(r, "keywords", {}))
-    ]
+    judge_skipped = [r for r in stats.get("skipped", []) if "judge" in str(getattr(r, "keywords", {}))]
     terminalreporter.write_sep("=", "EVAL SUMMARY")
     terminalreporter.write_line(f"passed: {passed}  failed: {failed}  skipped: {skipped}")
     if failed:
