@@ -41,7 +41,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nightly-backend-surefire-reports
-          path: backend/target/surefire-reports/
+          path: |
+            backend/target/surefire-reports/
+            backend/target/failsafe-reports/
+          if-no-files-found: ignore
       - name: Write backend counts
         if: always()
         run: |
@@ -65,6 +68,7 @@ jobs:
         with:
           name: nightly-backend-jacoco-report
           path: backend/target/site/jacoco/
+          if-no-files-found: ignore
       - name: Summary
         if: always()
         run: |
@@ -207,6 +211,15 @@ jobs:
         with:
           name: qa-counts-web-e2e
           path: qa-counts-web-e2e.txt
+      - name: Upload web E2E results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-web-e2e-results
+          path: |
+            web/playwright-junit.xml
+            web/test-results/
+          if-no-files-found: ignore
 
   gateway-nightly:
     name: Gateway tests

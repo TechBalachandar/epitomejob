@@ -265,12 +265,12 @@ test.describe("W5 dashboard (live data)", () => {
     ).toContainText("1");
 
     // 60-day clock: started 30 days ago → 30 days left, active.
-    await expect(page.getByText(/30\s*days left/)).toBeVisible();
-    await expect(page.getByText(/Deadline/)).toBeVisible();
+    await expect(page.getByRole("main").getByText(/30\s*days left/)).toBeVisible();
+    await expect(page.getByRole("main").getByText(/Deadline/)).toBeVisible();
     // Mission Model: /home renders no "Active" state label — an active
     // clock is the plain card, with no urgent (amber) or expired (rose)
     // warning border. Assert the absence of the warning styling.
-    const clockCard = page.locator("div.rounded-xl:has-text('Your 60-day clock')");
+    const clockCard = page.getByRole("main").locator("div.rounded-2xl.overflow-hidden:has-text('Your 60-day clock')");
     await expect(clockCard).toHaveCount(1);
     await expect(clockCard).not.toHaveClass(/border-amber-400|border-rose-400/);
 
@@ -321,7 +321,7 @@ test.describe("W5 dashboard (live data)", () => {
     page,
   }) => {
     await loginToDashboard(page, baseProfile({ h1bClockStartDate: dateDaysAgo(50) }));
-    await expect(page.getByText(/10\s*days left/)).toBeVisible();
+    await expect(page.getByRole("main").getByText(/10\s*days left/)).toBeVisible();
     // Mission Model: /home renders no "Urgent" label or "almost up" copy
     // — an urgent clock is the clock card with the amber warning border.
     await expect(

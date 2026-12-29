@@ -218,7 +218,10 @@
       <executions>
         <execution><id>prepare-agent</id><goals><goal>prepare-agent</goal></goals></execution>
         <execution>
-          <id>report</id><phase>verify</phase><goals><goal>report</goal></goals>
+          <!-- post-integration-test, not verify: the report must exist
+               even when the failsafe verify goal or the jacoco check
+               below fails the build, or CI has no coverage artifact. -->
+          <id>report</id><phase>post-integration-test</phase><goals><goal>report</goal></goals>
         </execution>
         <execution>
           <id>check</id><phase>verify</phase><goals><goal>check</goal></goals>

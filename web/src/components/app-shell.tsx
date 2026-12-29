@@ -138,7 +138,7 @@ function HeaderSearch() {
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="Search jobs by title, company, or skill…"
-        aria-label="Search jobs"
+        aria-label="Search jobs from header"
         className="h-10 w-full rounded-lg border border-slate-300 bg-slate-50 pl-9 pr-3 text-sm shadow-sm placeholder:text-slate-400 focus-visible:outline-none focus-visible:border-brand-600 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-brand-600/25"
       />
     </form>

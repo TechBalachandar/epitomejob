@@ -510,7 +510,7 @@ test.describe("W1 smoke", () => {
         req.url().includes("/api/profiles/me") && req.method() === "PUT",
     );
     const card = page
-      .locator("div.rounded-xl", { has: page.getByText("Update Profile") })
+      .locator("div.rounded-2xl", { has: page.getByRole("heading", { name: /update profile/i }) })
       .first();
     await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
     await card.getByRole("button", { name: "Approve" }).click();
@@ -526,7 +526,7 @@ test.describe("W1 smoke", () => {
     await gotoViaNav(page, "Jobs");
     await expect(page.getByText("Senior Software Engineer, Backend (Java)").first()).toBeVisible();
     await expect(page.getByText("Agentic AI Engineer").first()).toBeVisible();
-    await page.getByLabel("Search jobs").fill("Agentic");
+    await page.getByRole("main").getByLabel("Search jobs").fill("Agentic");
     await expect(page.getByText("Agentic AI Engineer").first()).toBeVisible();
     await expect(page.getByText("Senior Software Engineer, Backend (Java)")).toHaveCount(0);
   });
@@ -582,7 +582,7 @@ test.describe("W1 smoke", () => {
   test("W2 apply flow: approving MARK_AS_APPLIED flips the tracker to APPLIED", async ({ page }) => {
     await login(page);
     await gotoViaNav(page, "Approvals");
-    const card = page.locator("div.rounded-xl", { has: page.getByText("Apply Job") }).first();
+    const card = page.locator("div.rounded-2xl", { has: page.getByRole("heading", { name: /mark as applied/i }) }).first();
     await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
     await card.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByText("Approved")).toBeVisible();
